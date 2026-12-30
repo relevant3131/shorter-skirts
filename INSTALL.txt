@@ -26,5 +26,8 @@ To turn it off, set check = 0 in Shorter Skirts\options.ini, a file the mod make
 IF IT CAN'T FIND YOUR GAME'S FILES
 Close the game, open Shorter Skirts\options.ini with Notepad, and write the folder that has packs.rpf in it after "folder =".
 
+STILL NOT WORKING?
+Send a screenshot and Shorter Skirts\log.txt to our Discord. The mod writes that file anew at every start.
+
 TAKE IT OUT
 Delete ShorterSkirts.asi and the Shorter Skirts folder. The skirt is the game's own again, and your saves and outfits stay as they are.

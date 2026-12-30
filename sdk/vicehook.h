@@ -14,4 +14,5 @@ VH_API void logLine(const char* utf8);
 VH_API int textureSwapAdd(const char* store, uint64_t offset, uint32_t storedSize, uint32_t size, const void* bytes);
 VH_API BOOL textureSwapRemove(int id);
 VH_API int textureSwapReads(int id);         // how many times the game has read it, -1 when it's gone
+VH_API void* getGameBase();                  // the game as it is in memory
 VH_API int rpfModInfo(char* out, int cap);   // four lines of text; the second is "game folder: <path>"

@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p "$1"
-v=$(sed -n 's/.*MOD_VERSION "\(.*\)"/\1/p' src/version.h)
+v=$(sed -n 's/.*MOD_VERSION "\([0-9.]*\)"$/\1/p' src/version.h)
 python3 - "$1/ShorterSkirts-$v.zip" <<'P'
 import pathlib, sys, zipfile
 root, inner = pathlib.Path("build/pack"), "Shorter Skirts/"

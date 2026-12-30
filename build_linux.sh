@@ -61,12 +61,17 @@ if [ $# -gt 0 ]; then
     skirt "at options file"; options "at options file" "[game]\nfolder = Z:$far/packs.rpf\n[updates]\ncheck = 0\n"; go "at options file" shape
     skirt "at second"; go "at second" shape FAKE_GAME="Z:$PWD/build/other" LARP_GAME_DIR="Z:$far"  # the first one found is another version
     skirt "at wrong then open"; options "at wrong then open" "[game]\nfolder = C:/nowhere\n[updates]\ncheck = 0\n"; go "at wrong then open" shape T_OPEN="Z:$far/packs.rpf"
-    # VISE, with a runner and a game in folders of their own, as VODKA has them.
-    skirt "vise open"; go "vise open" shape FAKE_VISE=1 T_OPEN="Z:$far/packs.rpf"
-    skirt "vise late"; go "vise late" late FAKE_VISE=1 T_OPEN="Z:$far/packs.rpf" T_AFTER=6000
-    skirt "vise refused"; go "vise refused" refused FAKE_VISE=1 FAKE_FAIL=9 T_OPEN="Z:$far/packs.rpf"
+    # VISE, with a runner and a game in folders of their own, and the mods loaded before VISE has the game, as with VODKA.
+    vise() { skirt "vise $1"; n=$1; c=$2; shift 2; go "vise $n" $c FAKE_VISE=1 T_OPEN="Z:$far/packs.rpf" "$@"; }
+    vise open shape
+    vise early shape FAKE_ATTACH=2500
+    vise over shape FAKE_ATTACH=1000 FAKE_OVER=1
+    vise late late T_AFTER=6000
+    vise "one refused" shape FAKE_FAIL=9  # we answer for it ourselves
+    vise refused refused FAKE_FAIL=9 FAKE_NODS=1
     settings="build/settings/app.skuza.vodka"; mkdir -p "$settings"; printf '{"theme": "x", "gameDir": "%s", "runnerDir": "C:\\\\VODKA"}' "$(echo "Z:$far" | sed 's|/|\\\\|g')" > "$settings/launcher-config.json"
-    skirt "vise settings"; go "vise settings" shape FAKE_VISE=1 T_APPDATA="Z:$PWD/build/settings"
+    vise settings shape T_OPEN= T_APPDATA="Z:$PWD/build/settings"
+    skirt unused; go unused unused FAKE_GAME="Z:$game" FAKE_UNREAD=1 FAKE_WORN=1
     skirt "at line"; next; (cd "build/test/at line"; run timeout 120 wine run.exe shape "--game=Z:$far" > out.txt) & pids="$pids $!"
     skirt "at start"; next; (cd "$far/bin"; run timeout 120 wine "$OLDPWD/build/test/at start/run.exe" shape > "$OLDPWD/build/test/at start/out.txt"; r=$?; mv handed.bin "$OLDPWD/build/test/at start/"; exit $r) & pids="$pids $!"
     skirt "late open"; go "late open" late T_OPEN="Z:$far/packs.rpf" T_AFTER=6000
@@ -86,8 +91,9 @@ for t in v1.0.3 1.1 v2.0.0.1 v1.0.2 v1.0.1 v1.0 release v garbage missing slow o
 done
 for p in $pids; do wait $p || r=1; done
 cat build/test/*/out.txt
+for f in build/test/*/out.txt; do grep -q "^all passed" "$f" || { echo "FAIL  $f didn't get to its end, or failed"; r=1; }; done
 if [ $# -gt 0 ]; then
-    for f in build/test/at*/handed.bin build/test/late*/handed.bin build/test/vise*/handed.bin; do cmp "$f" "build/test/shape 3.5 100/handed.bin" && echo "ok    the same skirt: $f" || r=1; done
+    for f in build/test/at*/handed.bin build/test/late*/handed.bin "build/test/vise open/handed.bin" "build/test/vise early/handed.bin" "build/test/vise over/handed.bin" "build/test/vise late/handed.bin" "build/test/vise settings/handed.bin"; do cmp "$f" "build/test/shape 3.5 100/handed.bin" && echo "ok    the same skirt: $f" || r=1; done
 fi
 if grep -q '"/off"' build/asked.txt || [ "$(wc -l < build/asked.txt)" != 13 ]; then echo "FAIL  the update check asked when it shouldn't, or not once each"; r=1; else echo "ok    the update check asks once, and not when it's off"; fi
 exit $r

@@ -89,7 +89,7 @@ mods
         └── shape.bin
 ```
 
-When the game starts, a message says how short the skirt is set. Love the look? Save it in **My Outfits** in the menu, and show it off on
+When the game starts, a message says how short the skirt is set, or that it's ready for when she puts it on. Love the look? Save it in **My Outfits** in the menu, and show it off on
 **[our Discord](https://discord.gg/kd5SGZCt8M)**.
 
 ## Change the length and hug
@@ -167,7 +167,7 @@ game, open <code>Shorter Skirts\options.ini</code> with Notepad and write that f
 <summary><b>Does it work with VISE?</b></summary>
 <br>
 
-It's built to since 1.0.2. If the skirt stays the same there, send us <code>vise.log</code> on <a href="https://discord.gg/kd5SGZCt8M">Discord</a>.
+It's built to since 1.0.2. If the skirt stays the same there, send us <code>Shorter Skirts\log.txt</code> on <a href="https://discord.gg/kd5SGZCt8M">Discord</a>.
 </details>
 
 <details>
@@ -194,7 +194,7 @@ screenshot on <a href="https://discord.gg/kd5SGZCt8M">Discord</a> helps us fix i
 It runs beside other mods, except one that changes this same skirt. It's for story mode only.
 </details>
 
-Anything else? Send a screenshot and the `ViceHook.log` from your mods folder to **[our Discord](https://discord.gg/kd5SGZCt8M)** and
+Anything else? Send a screenshot and `Shorter Skirts\log.txt` from your mods folder (it names your mods, but no folders of yours) to **[our Discord](https://discord.gg/kd5SGZCt8M)** and
 we'll have a look.
 
 ## Custom skirts

@@ -4,6 +4,7 @@
 //   settings.ini   how much shorter, and how close
 //   shape.bin      where the game keeps that skirt's points, and how they may move (shape.h, tools/make_shape.py)
 // options.ini in the same folder is made here at the first start: where the game is, if it can't be found, and the update check (update.h).
+// log.txt in it is written anew at every start: what a player sends when something's wrong. No folder and no name of theirs is in it.
 //
 // The skirt is read from the player's own game, its points are moved in memory, and ViceHook hands the result to the game when it loads
 // the skirt. No file of the game changes, and the colors and pictures stay the game's. Where the game is: find.h.
@@ -19,6 +20,7 @@
 #include <vector>
 
 #include "find.h"
+#include "reads.h"
 #include "shape.h"
 #include "update.h"
 #include "version.h"
@@ -34,22 +36,31 @@ struct Skirt {
     std::vector<int> swaps;                    // ViceHook's numbers for what is handed over
     float length = 0, hug = 0;                 // shorter by, in cm; how close, in percent
     Bytes shape;
+    std::vector<std::unique_ptr<Bytes>> kept;  // what is handed over, where VISE is in, for reads.h
+    std::vector<reads::Ours> ours;
+    bool refused = false;                      // VISE didn't take a piece of it
     int reads = 0;
+    bool used = false;                         // the game has got ours, or there is nothing to get
 };
 
 HMODULE g_module;
 std::vector<Skirt> g_skirts;
 std::vector<std::string> g_newer;  // designs that need a newer version than this
 std::vector<std::string> g_looked; // where the game was looked for, for the log
+std::vector<std::string> g_places; // the same without the folders, for log.txt
+const ULONGLONG g_began = GetTickCount64();
+std::string g_gameAt, g_handedAt, g_watchAt;  // when, in seconds after this file was loaded
 std::atomic<int> g_ready{0};       // 0: not yet, 1: on, 2: no menu, 3: SolaceVI Clothing has the skirt
 std::atomic<bool> g_script{false}; // the game's scripts run
-bool g_vise;                       // VISE is in, with its own ViceHook
-bool g_late;                       // the game was found after that
+bool g_vise;                       // this ViceHook is VISE's own
+bool g_viseIn;                     // VISE is in the game, with any ViceHook
+std::string g_watch = "not needed";  // reads.h
 enum { kFine, kMissing, kClosed, kOther } g_game = kFine;  // the game's files: used, not found, found but not opened, another version
 DWORD g_error;
 
-void say(const std::string& s) { logLine((NAME " " MOD_VERSION ": " + s).c_str()); }
+void say(const std::string& s) { logLine((NAME " " MOD_BUILD ": " + s).c_str()); }
 using find::narrow;
+std::string seconds() { char t[32]; snprintf(t, sizeof t, "%.1f", double(GetTickCount64() - g_began) / 1000); return t; }
 std::string number(float v) {  // 3.5, 4
     char t[32];
     snprintf(t, sizeof t, "%.4g", double(v));
@@ -101,19 +112,21 @@ float setting(const std::wstring& folder, const wchar_t* key, const wchar_t* usu
 
 void takeOut(Skirt& s) {
     for (int i : s.swaps) textureSwapRemove(i);
-    s.swaps.clear();
+    s.swaps.clear(), s.ours.clear(), s.kept.clear(), s.refused = false;
 }
 // One piece of the model, with our bytes in its place. The game may ask for it alone, or with what fills it up to a round size.
 // VISE's ViceHook only knows the names of texture stores (.ttpf): a swap that names packs.rpf is taken there, and never used. One
 // that names no file goes by the place and both sizes alone, which no other piece shares.
 bool hand(Skirt& s, uint64_t offset, uint32_t stored, uint32_t size, const uint8_t* bytes) {
+    if (g_viseIn) s.kept.push_back(std::make_unique<Bytes>(bytes, bytes + size)), s.ours.push_back({offset, stored, size, s.kept.back()->data()});
     uint32_t before = 0;
     for (uint32_t to : {1u, 16u, 256u, 512u}) {
         const uint32_t n = (stored + to - 1) / to * to;
         if (n == before) continue;
         before = n;
         const int id = textureSwapAdd(g_vise ? nullptr : "packs.rpf", offset, n, size, bytes);
-        if (!id) return false;
+        if (!id && !g_viseIn) return false;
+        if (!id) { s.refused = true; continue; }
         s.swaps.push_back(id);
     }
     return true;
@@ -214,6 +227,8 @@ void makeOptions() {
 
 // Finds the game's packs.rpf and hands the skirts over. The first places are where it has always looked, so what worked goes on the same
 // way. The game may not have the file open yet, so that is looked at again until its scripts have run for a while.
+std::atomic<bool> g_gone{false};
+std::atomic<const char*> g_stage{"not begun"};  // where the search is, for the log
 void handOver() {
     bool any = false;
     for (const Skirt& s : g_skirts) any |= s.wrong.empty() && (s.length > 0 || s.hug > 0);
@@ -244,10 +259,12 @@ void handOver() {
     };
     const auto search = [&] {
         std::vector<find::Place> places;
+        g_stage = "the first places";
         find::add(places, namedFolder(), "options.ini");
         char info[8192] = "";
         rpfModInfo(info, sizeof info);
         g_vise = strstr(info, "vicerpf backend unavailable") != nullptr;  // what VISE's answers, and only that
+        g_viseIn = g_vise || GetModuleHandleW(L"vise_core.dll");
         if (const char* a = strstr(info, "game folder: ")) {
             a += 13;
             const char* b = strchr(a, '\n');
@@ -258,38 +275,57 @@ void handOver() {
             else find::add(places, w, "ViceHook's folder");
         } else g_looked.push_back(g_vise ? "VISE doesn't say where the game is" : "ViceHook doesn't say where the game is");
         find::add(places, find::programFolder(), "the program's folder");
+        // A runner may load us before VISE has the game. What VISE's ViceHook is given then, it takes and never uses.
+        for (int i = 0; g_viseIn && i < 6000 && !getGameBase() && !g_script; ++i) Sleep(20);
+        g_gameAt = seconds();
         for (const find::Place& p : places) if (tryIt(p)) return true;
         ULONGLONG since = 0, start = GetTickCount64();
         for (int round = 0;; ++round) {
+            g_stage = "the open files";
             for (const std::wstring& f : open.files()) {
                 if (tryIt({f, "the game has it open", true})) return true;
                 for (const Tried& t : tried) if (t.place.games && t.how == kOther) return false;  // the game's own, and not the skirt we know
             }
+            g_stage = "the named folders";
             if (!round) { const size_t had = places.size(); find::addNamed(places); for (size_t i = had; i < places.size(); ++i) if (tryIt(places[i])) return true; }
             else if (round % 8 == 0) for (size_t i = 0; i < tried.size(); ++i) if (tried[i].how == kClosed) { const find::Place p = tried[i].place; if (tryIt(p)) return true; }  // maybe only for a moment
             const ULONGLONG now = GetTickCount64();
             if (g_script && !since) since = now;
             if ((since && now - since > 20000) || now - start > 900000) return false;
+            g_stage = "waiting";
             Sleep(500);
         }
     };
     const bool found = search();
-    g_late = found && g_script;
+    if (found && g_viseIn) {
+        for (const Skirt& s : g_skirts) reads::g_ours.insert(reads::g_ours.end(), s.ours.begin(), s.ours.end());
+        g_handedAt = seconds();
+        std::string why = reads::start(getGameBase());
+        for (int i = 0; i < 20 && !why.empty() && why != "Windows said no"; ++i) Sleep(250), why = reads::start(getGameBase());
+        g_watchAt = seconds();
+        g_watch = why.empty() ? "on" : "off, " + why;
+        for (Skirt& s : g_skirts) if (!why.empty() && s.refused) s.wrong = "VISE didn't take its shape", takeOut(s);
+    }
     if (!found) {
         g_game = kMissing;
         for (const Tried& t : tried) if (t.how == kOther) g_game = kOther;
         for (const Tried& t : tried) if (t.how == kClosed && g_game == kMissing) g_game = kClosed, g_error = t.error;
         for (Skirt& s : g_skirts) if (s.wrong.empty()) s.wrong = g_game == kClosed ? "the game's packs.rpf was found but couldn't be opened (error " + std::to_string(g_error) + ")" : "the game's packs.rpf wasn't found";
     }
-    for (const Tried& t : tried)
-        g_looked.push_back(find::shown(t.place.path) + " (" + t.place.how + "): " + (t.how == kFine ? "this is it" : t.how == kMissing ? "not there" : t.how == kOther ? "there, but " + t.why : "there, but it couldn't be opened, error " + std::to_string(t.error)));
+    for (const Tried& t : tried) {
+        const std::string is = t.how == kFine ? "this is it" : t.how == kMissing ? "not there" : t.how == kOther ? "there, but " + t.why : "there, but it couldn't be opened, error " + std::to_string(t.error);
+        g_looked.push_back(find::shown(t.place.path) + " (" + t.place.how + "): " + is);
+        g_places.push_back(std::string(t.place.how) + ": " + is);
+    }
     g_looked.push_back("files the game has open: " + open.says());
 }
 
 // The skirts are handed over long before the game's scripts run: Lucia may be wearing one in the save, and what the game has already
 // read it doesn't read again.
 DWORD WINAPI starter(void*) {
+    g_stage = "waiting for the menu";
     for (int i = 0; i < 40 && !menuIsIn(); ++i) Sleep(250);
+    g_stage = "the folder";
     const bool menu = menuIsIn(), other = otherHasIt();
     if (menu && !other) {
         const std::wstring at = mods() + L"Shorter Skirts\\";
@@ -304,6 +340,7 @@ DWORD WINAPI starter(void*) {
         handOver();
     }
     g_ready = !menu ? 2 : other ? 3 : 1;
+    for (; g_watch == "on" && !g_gone; Sleep(200)) reads::stay();
     FreeLibraryAndExitThread(g_module, 0);
 }
 
@@ -334,38 +371,166 @@ void tellNewer() {
     for (;;) tellNewer(), scriptWait(1000);
 }
 
+// What the wearer has on: 1 one of the nine colors, 0 none of them, -1 when this ViceHook can't tell. For the script only.
+template <class F> F hook(const char* name) {  // a function an older ViceHook may not have
+    HMODULE m = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&scriptRegister), &m);
+    return m ? reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(m, name))) : nullptr;
+}
+int worn() {
+    struct Ped { uint64_t a, b; };
+    struct Piece { uint32_t item, category; };
+    static const auto init = hook<void (*)(uint64_t)>("nativeInit");
+    static const auto call = hook<uint64_t* (*)()>("nativeCall");
+    static const auto list = hook<int (*)(Ped, Piece*, int)>("pedWorn");
+    static const uint32_t items[] = {0x4A1303A3, 0x51D612F9, 0x6393B674, 0x7F4BEDE4, 0x89000150, 0x9C0DA76B, 0xB4CED8ED, 0xC7917E72, 0xD24B93E6};
+    if (!init || !call || !list) return -1;
+    init(0x6471F11FF69D8A77);  // PLAYER_PED_ID
+    const uint64_t* r = call();
+    if (!r || (!r[0] && !r[1])) return -1;
+    Piece p[128];
+    const int n = list({r[0], r[1]}, p, 128);
+    if (n < 0) return -1;
+    for (int i = 0; i < n && i < 128; ++i) for (uint32_t k : items) if (p[i].item == k) return 1;
+    return 0;
+}
+
+std::string fileVersion(HMODULE m) {  // of a loaded file, from its own version block
+    const HRSRC r = FindResourceW(m, MAKEINTRESOURCEW(1), MAKEINTRESOURCEW(16));
+    const HGLOBAL g = r ? LoadResource(m, r) : nullptr;
+    const auto* d = g ? static_cast<const uint8_t*>(LockResource(g)) : nullptr;
+    for (DWORD i = 0, n = d ? SizeofResource(m, r) : 0; i + 16 <= n; i += 4) {
+        uint32_t v[4]; memcpy(v, d + i, 16);
+        if (v[0] == 0xFEEF04BD) return std::to_string(v[2] >> 16) + "." + std::to_string(v[2] & 65535) + "." + std::to_string(v[3] >> 16) + "." + std::to_string(v[3] & 65535);
+    }
+    return "no version";
+}
+std::string fileName(HMODULE m) {
+    wchar_t p[4096];
+    const DWORD n = m ? GetModuleFileNameW(m, p, 4096) : 0;
+    const std::wstring s(p, n < 4096 ? n : 0);
+    return s.empty() ? "unknown code" : narrow(s.substr(s.find_last_of(L"\\/") + 1));
+}
+
+std::vector<std::string> g_events;  // what the player was told, and when
+int g_worn = -1;
+std::string g_scriptAt;
+void event(const std::string& s) { g_events.push_back(seconds() + " s: " + s); }
+void tell(const std::string& s) { event("told: " + s), showNotification(s.c_str()); }
+
+std::string logText() {
+    std::string s = NAME " " MOD_BUILD ". Send this file with a screenshot to " DISCORD "\r\n\r\n";
+    const auto line = [&](const std::string& t) { s += t + "\r\n"; };
+    char name[128] = "";
+    if (const auto f = hook<int (*)(char*, int)>("getHookBuild")) f(name, sizeof name);
+    line("runner: " + fileName(GetModuleHandleW(nullptr)) + " " + fileVersion(GetModuleHandleW(nullptr)));
+    line(std::string("ViceHook: ") + (name[0] ? name : "unknown") + (g_vise ? ", VISE's own" : ""));
+    line(std::string("VISE in the game: ") + (g_viseIn ? "yes" : "no"));
+    if (const auto f = hook<uint32_t (*)()>("getGameVersion")) snprintf(name, sizeof name, "game: %08X", f()), line(name);
+    HMODULE all[1024]; DWORD bytes = 0;
+    if (K32EnumProcessModules(GetCurrentProcess(), all, sizeof all, &bytes))
+        for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024; ++i) {
+            const std::string n = fileName(all[i]);
+            if (!_strnicmp(n.c_str(), "vise", 4) || !_strnicmp(n.c_str(), "vicehook", 8) || (n.size() > 4 && !_stricmp(n.c_str() + n.size() - 4, ".asi"))) line("  " + n + " " + fileVersion(all[i]));
+        }
+    line("\r\npacks.rpf:");
+    for (const std::string& p : g_places) line("  " + p);
+    line("");
+    int answered = int(reads::g_answered);
+    for (const Skirt& k : g_skirts) {
+        int alive = 0;
+        for (int i : k.swaps) alive += textureSwapReads(i) >= 0;
+        line(k.name + ": " + number(k.length) + " cm shorter, hug " + number(k.hug) + (k.wrong.empty() ? "" : ", off: " + k.wrong));
+        line("  handed to ViceHook: " + std::to_string(k.swaps.size()) + " swaps" + (k.refused ? ", some refused" : "") + ", " + std::to_string(alive) + " still there, used " + std::to_string(k.reads) + " times");
+    }
+    if (g_viseIn) line("VISE had the game at " + g_gameAt + " s, the skirt handed over at " + g_handedAt + " s, reads watched from " + g_watchAt + " s, the scripts ran from " + g_scriptAt + " s");
+    line(std::string("the skirt is worn: ") + (g_worn < 0 ? "can't tell" : g_worn ? "yes" : "no"));
+    line("\r\nwatching the game's reads: " + g_watch);
+    if (g_watch == "on") {
+        line("  " + std::to_string(reads::g_seen) + " reads seen, " + std::to_string(reads::g_ofPacks) + " known to be from packs.rpf");
+        line("  " + std::to_string(answered) + " of the skirt answered with ours, " + std::to_string(reads::g_other) + " of it asked for in another way");
+        line("  packs.rpf opened " + std::to_string(reads::g_opened) + " times and " + std::to_string(reads::g_queues) + " queues made since then");
+        for (int i = 0; i < reads::g_count; ++i) line("  queue " + std::to_string(i + 1) + ": before us was " + fileName(reads::owner(reinterpret_cast<void*>(reads::g_tables[i].first))));
+        line("  put back in front " + std::to_string(reads::g_moved) + " times" + (reads::g_moved ? ", last because of " + fileName(reads::g_mover) : ""));
+        for (unsigned i = 0; i < reads::g_lines && i < 12; ++i) {
+            const reads::Line& l = reads::g_line[i];
+            snprintf(name, sizeof name, "  %s: at %llx, options %llx, sizes %u and %u", l.what ? "ours" : "other", static_cast<unsigned long long>(l.offset), static_cast<unsigned long long>(l.options), l.stored, l.size);
+            line(name);
+        }
+    }
+    line("");
+    for (const std::string& e : g_events) line(e);
+    return s;
+}
+void writeLog() {
+    static std::string was;
+    static ULONGLONG at;
+    static size_t events;
+    if (at && g_events.size() == events && GetTickCount64() - at < 5000) return;
+    at = GetTickCount64(), events = g_events.size();
+    const std::string s = logText();
+    if (s == was) return;
+    was = s;
+    const HANDLE h = CreateFileW((mods() + L"Shorter Skirts\\log.txt").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n; WriteFile(h, s.data(), DWORD(s.size()), &n, nullptr);
+    CloseHandle(h);
+}
+
+int count(Skirt& s) {  // how often the game has got ours, from ViceHook
+    int n = 0;
+    for (int i : s.swaps) if (const int k = textureSwapReads(i); k > 0) n += k;
+    if (n != s.reads) s.reads = n, say(s.name + ": the game has read it " + std::to_string(n) + " times");
+    return n;
+}
+
 void scriptMain() {
-    g_script = true;
+    g_script = true, g_scriptAt = seconds();
     if (GetPrivateProfileIntW(L"updates", L"check", 1, optionsIni().c_str())) startThread(asker);
     for (int i = 0; i < 180 && !g_ready; ++i) scriptWait(500);
-    if (!g_ready) stop("off, it's still looking for the game's files", NAME " couldn't start. Restart the game, or get help on " DISCORD);
+    if (!g_ready) say(std::string("still looking for the game's files: ") + g_stage.load()), stop("off", NAME " couldn't start. Restart the game, or get help on " DISCORD);
     if (g_ready == 3) stop("off, SolaceVI Clothing has the same skirt", NAME " is off. Close the game and delete Pleated Mini from the SolaceVI Clothing folder.");
     if (g_ready != 1) stop("off, Outfit & Body Manager isn't installed", NAME " needs the Outfit & Body Manager menu. Get it on " DISCORD);
     if (g_skirts.empty()) stop("off, no skirts in its folder", NAME ": the Shorter Skirts folder is missing. Put it beside ShorterSkirts.asi.");
-    for (const Skirt& s : g_skirts) {
+    for (Skirt& s : g_skirts) {
         const std::string size = number(s.length) + " cm shorter, hug " + number(s.hug);
         say(s.name + ": " + (s.wrong.empty() ? size : "the game's own shape, " + s.wrong) + " (settings.ini says " + s.asked + " and " + s.askedHug + "), swaps " +
             (s.swaps.empty() ? "none" : std::to_string(s.swaps.front()) + " to " + std::to_string(s.swaps.back())));
-        if (s.wrong.empty()) showNotification((s.name + ": " + size + "." + (g_late ? " If it looks the same, take it off and put it on again." : "")).c_str());
-        else if (g_game != kMissing && g_game != kClosed) showNotification((s.name + " can't be changed: " + s.wrong + ". Help and updates: " DISCORD).c_str());
+        s.used = s.wrong.empty() && ((s.length <= 0 && s.hug <= 0) || count(s) + int(reads::g_answered) > 0);  // nothing to use, or the game has it already
+        if (s.wrong.empty()) tell(s.name + (s.used ? ": " + size + "." : " is ready: " + size + ". You'll see it once she puts it on."));
+        else if (g_game != kMissing && g_game != kClosed) tell(s.name + " can't be changed: " + s.wrong + ". Help and updates: " DISCORD);
     }
     if (g_game == kMissing)
-        showNotification(namedFolder().empty() ? NAME " can't find your game's files. Close the game, open options.ini in the Shorter Skirts folder and write the folder that has packs.rpf in it. Help: " DISCORD
-                                               : NAME " can't find packs.rpf in the folder you wrote in options.ini. Close the game and write the one that has packs.rpf in it. Help: " DISCORD);
+        tell(namedFolder().empty() ? NAME " can't find your game's files. Close the game, open options.ini in the Shorter Skirts folder and write the folder that has packs.rpf in it. Help: " DISCORD
+                                   : NAME " can't find packs.rpf in the folder you wrote in options.ini. Close the game and write the one that has packs.rpf in it. Help: " DISCORD);
     if (g_game == kClosed)
-        showNotification((NAME " found your game's files but can't open them (error " + std::to_string(g_error) + "). Close other programs that use them, like mod tools, and restart the game. Help: " DISCORD).c_str());
+        tell(NAME " found your game's files but can't open them (error " + std::to_string(g_error) + "). Close other programs that use them, like mod tools, and restart the game. Help: " DISCORD);
     for (const std::string& l : g_looked) say(l);
+    if (g_viseIn) say("watching the game's reads: " + g_watch);
     for (const std::string& n : g_newer) {
         say(n + ": this design needs a newer version");
-        showNotification((n + " needs a newer " NAME ". Get it on " DISCORD).c_str());
+        tell(n + " needs a newer " NAME ". Get it on " DISCORD);
     }
+    int on = 0, asked = 0;  // seconds she has had it on without the game using ours; how often the player was told
     for (;;) {
         tellNewer();
+        const int was = g_worn;
+        g_worn = worn();
+        if (g_worn != was) event(g_worn < 0 ? "can't tell what she wears" : g_worn ? "she has the skirt on" : "she has no pleated mini on");
         for (Skirt& s : g_skirts) {
-            int n = 0;
-            for (int i : s.swaps) if (const int k = textureSwapReads(i); k > 0) n += k;
-            if (n != s.reads) s.reads = n, say(s.name + ": the game has read it " + std::to_string(n) + " times");
+            const int n = count(s) + int(reads::g_answered);
+            if (!s.wrong.empty() || s.used) continue;
+            if (n > 0) {
+                s.used = true;
+                tell(s.name + ": the game is using ours now, " + number(s.length) + " cm shorter, hug " + number(s.hug) + ".");
+                continue;
+            }
+            on = g_worn == 1 ? on + 1 : 0;
+            if (on == 10 && asked < 2)
+                tell(asked++ ? s.name + ": the game still uses its own. Please send log.txt from the Shorter Skirts folder to " DISCORD
+                             : s.name + " is on, but the game still uses its own. Take it off, wait a few seconds and put it on again.");
         }
+        writeLog();
         scriptWait(1000);
     }
 }
@@ -378,6 +543,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         scriptRegister(module, scriptMain);
         startThread(starter);
     } else if (reason == DLL_PROCESS_DETACH) {
+        g_gone = true;
         scriptUnregister(module);  // ViceHook takes a plugin's swaps away with it
     }
     return TRUE;

@@ -1,6 +1,6 @@
 // Runs the built plugin in a folder like the mods folder, against a stand-in ViceHook. run.exe CASE, see build_linux.sh. With the game's
 // own skirt (FAKE_GAME: a folder with a packs.rpf), "shape" writes down what is handed over. This program is the game: it can have a
-// packs.rpf open itself (T_OPEN), for itself alone (T_LOCK), T_AFTER ms after the scripts started, and for T_FOR ms.
+// packs.rpf open itself (T_OPEN), for itself alone (T_LOCK), T_AFTER ms after it started, and for T_FOR ms.
 #include <windows.h>
 
 #include <cstdio>
@@ -13,7 +13,7 @@ I void fakeRun();
 I const char* fakeSaid();
 I const char* fakeLog();
 I int fakeSwaps();
-I int fakeRead();
+I void fakePlayed(int*, int*, int*);
 I int fakeDump(const char*);
 
 static int g_bad;
@@ -29,9 +29,9 @@ static HANDLE take() {
     check(h != INVALID_HANDLE_VALUE, "the game opens its packs.rpf");
     return h;
 }
-static DWORD WINAPI later(void*) {
-    Sleep(DWORD(atoi(env("T_AFTER"))));
-    const HANDLE h = take();
+static DWORD WINAPI later(void* had) {
+    if (!had) Sleep(DWORD(atoi(env("T_AFTER"))));
+    const HANDLE h = had ? had : take();
     if (const int ms = atoi(env("T_FOR"))) Sleep(DWORD(ms)), CloseHandle(h);
     return 0;
 }
@@ -39,7 +39,7 @@ static DWORD WINAPI later(void*) {
 int main(int argc, char** argv) {
     const std::string how = argc > 1 ? argv[1] : "";
     if (*env("T_APPDATA")) SetEnvironmentVariableA("APPDATA", env("T_APPDATA"));  // Wine sets its own
-    if (*env("T_AFTER")) CloseHandle(CreateThread(nullptr, 0, later, nullptr, 0, nullptr));
+    if (*env("T_AFTER")) CloseHandle(CreateThread(nullptr, 0, later, atoi(env("T_AFTER")) ? nullptr : take(), 0, nullptr));
     else take();
     CreatePipe(new HANDLE, new HANDLE, nullptr, 0);  // files that aren't, as every program has
     wchar_t me[4096];
@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
     if (how == "shape") Sleep(3000);
     const int before = fakeSwaps();
     fakeRun();
-    const bool worn = how == "shape" || how == "late" || how == "update";
+    const bool worn = how == "shape" || how == "late" || how == "unused";
     if (!worn) check(!before && !fakeSwaps(), "nothing is changed");
     if (how == "nomenu") check(says("needs the Outfit & Body Manager menu"), "without the menu: it says what it needs");
     else if (how == "nogame") check(says("can't find your game's files") && says("open options.ini") && GetFileAttributesW((at + L"Shorter Skirts\\options.ini").c_str()) != INVALID_FILE_ATTRIBUTES, "no game files: it says what to do, and the file for it is there");
@@ -65,14 +65,31 @@ int main(int argc, char** argv) {
     else if (how == "zero") check(says("0 cm shorter, hug 0"), "both on 0: the game's own skirt");
     else if (how == "design") check(says("Purple needs a newer Shorter Skirts"), "a design for a newer version: it says so");
     else if (how == "shape") {
-        check(before > 0 && fakeSwaps() == before && !says("can't") && logs("the game has read it"), "the skirt is handed over before the game's scripts run");
+        check(before > 0 && fakeSwaps() == before && !says("can't"), "the skirt is handed over before the game's scripts run");
         check(fakeDump("handed.bin") == before, "and written down for the comparison");
     }
-    else if (how == "late") {
-        check(!before && fakeSwaps() > 0 && says("take it off and put it on again") && !says("can't"), "found late: the skirt is still handed over, and it says how to see it");
+    else if (how == "unused") {
+        check(says("is ready:") && says("Take it off, wait a few seconds") && says("send log.txt") && !says("using ours now"), "worn and never used: it says so, and what to do");
+        check(strstr(fakeSaid(), "Take it off") < strstr(fakeSaid(), "send log.txt"), "first to try again, then to send the log");
+    } else if (how == "late") {
+        check(!before && fakeSwaps() > 0 && !says("can't"), "found late: the skirt is still handed over");
         check(fakeDump("handed.bin") == fakeSwaps(), "and written down for the comparison");
     }
-    if (worn) check(fakeRead() == fakeSwaps(), "the game gets every piece when it reads the skirt");
+    if (worn && getenv("FAKE_VISE")) {
+        int pieces, given, wrong;
+        fakePlayed(&pieces, &given, &wrong);
+        printf("%d pieces, %d given, %d wrong\n", pieces, given, wrong);
+        check(pieces > 5 && given == pieces && !wrong, "the game gets every piece when it reads the skirt, and its own bytes for the rest");
+        check(says("is ready:") && says("the game is using ours now"), "it says when the game uses it, and not before");
+    } else if (worn && how != "unused") check(!says("is ready") && !says("still uses"), "the game has it from the start: it just says how short");
+    if (GetFileAttributesW((at + L"Shorter Skirts").c_str()) != INVALID_FILE_ATTRIBUTES) {
+        FILE* f = _wfopen((at + L"Shorter Skirts\\log.txt").c_str(), L"rb");
+        std::string s(65536, 0); s.resize(f ? fread(&s[0], 1, s.size(), f) : 0); if (f) fclose(f);
+        const char* me = getenv("USERNAME");
+        check(how == "nomenu" || how == "other" || how == "empty" || (s.find("told: ") != s.npos && s.find(":\\") == s.npos && s.find("someone") == s.npos && (!me || s.find(std::string("\\") + me) == s.npos)), "log.txt is there, with no folder in it");
+        if (worn && getenv("FAKE_VISE")) check(s.find("9 of the skirt answered with ours") != s.npos && s.find("the game is using ours now") != s.npos, "and it says what the game asked for");
+        printf("--- log.txt\n%s---\n", s.c_str());
+    }
     const std::string news = env("T_NEWS");
     check(news.empty() ? !says("is out") : says(news.c_str()), news.empty() ? "no word of a newer version" : "it says that a newer version is out, once");
     if (!news.empty()) check(strstr(strstr(fakeSaid(), "is out") + 1, "is out") == nullptr, "and only once");
