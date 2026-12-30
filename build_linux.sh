@@ -20,8 +20,11 @@ $CXX $F tests/run.cpp build/libfake.a -o build/run.exe
 build/shape
 PWD0=$PWD
 run() { env -i WINEPREFIX="$PWD0/build/wine$wine" HOME="$HOME" PATH="$PATH" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" "$@"; }
-for wine in 0 1 2 3 4 5 6 7; do run wine wineboot -i >/dev/null 2>&1 & done; wait || true  # a few Wines, so that none has too much to do
+# A few Wines, so that none has too much to do. Each stays up until the end: one that is just closing takes a new program down with it.
+for wine in 0 1 2 3 4 5 6 7; do (run wineserver -p; run wine wineboot -i) >/dev/null 2>&1 & done; wait || true
 wine=0
+done_() { for wine in 0 1 2 3 4 5 6 7; do run wineserver -k; done >/dev/null 2>&1 || true; }
+trap done_ EXIT
 ini='[skirt]\nshorter = %s\nhug = %s\n'
 case_() {  # a mods folder of its own for each case
     d="build/test/$1"; mkdir -p "$d"; cp -r build/pack/* build/ViceHook.dll build/OutfitBodyManager.asi build/run.exe "$d/"
@@ -81,7 +84,7 @@ if [ $# -gt 0 ]; then
     skirt wrongfolder; options wrongfolder "[game]\nfolder = D:/Games/GTA VI\n[updates]\ncheck = 0\n"; go wrongfolder wrongfolder
 fi
 # The update check, on a server of our own.
-python3 tests/server.py 48217 "$PWD/build/asked.txt" & server=$!; trap 'kill $server' EXIT; sleep 1
+python3 tests/server.py 48217 "$PWD/build/asked.txt" & server=$!; trap 'kill $server; done_' EXIT; sleep 1
 for t in v1.0.3 1.1 v2.0.0.1 v1.0.2 v1.0.1 v1.0 release v garbage missing slow off v1.0.3-beta v1.10.0; do
     n="news $t"; case_ "$n"; cp build/asks-tests.asi "build/test/$n/ShorterSkirts.asi"
     mkdir "build/test/$n/game"; head -c 4096 /dev/zero > "build/test/$n/game/packs.rpf"
