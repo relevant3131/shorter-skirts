@@ -1,14 +1,14 @@
-SHORTER SKIRTS 1.0.2, for GTA VI story mode
-===========================================
+SOLACEVI: SHORTER SKIRTS 1.0.2, for GTA VI story mode
+=====================================================
 
-Needs Outfit & Body Manager 1.4.3 or newer, free: https://github.com/relevant3131/outfit-body-manager/releases/latest
+Needs SolaceVI : Ped Creator - Create Your OWN Ped and SHARE, 2.0.0 or newer, free: https://github.com/relevant3131/outfit-body-manager/releases/latest
 Help, updates and new designs: https://discord.gg/kd5SGZCt8M
 
 INSTALL
 1. Close the game.
-2. Copy ShorterSkirts.asi and the Shorter Skirts folder into your mods folder, next to OutfitBodyManager.asi and ViceHook.dll.
+2. Copy ShorterSkirts.asi and the Shorter Skirts folder into your mods folder, next to SolaceVI.asi and ViceHook.dll.
 3. Start the game and open the menu: hold R3 and press d-pad Left, or press F3.
-4. As Lucia, go to Wardrobe, then Clothing, choose Search All Clothing, type "pleated mini" and pick any color of the Pleated Mini Skirt.
+4. As Lucia, go to Clothes, choose Search All Clothing, type "pleated mini" and pick any color of the Pleated Mini Skirt.
 
 LENGTH AND HUG
 Open Shorter Skirts\Pleated Mini\settings.ini with Notepad.

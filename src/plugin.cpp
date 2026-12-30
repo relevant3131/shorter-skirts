@@ -1,4 +1,4 @@
-// Shorter Skirts: makes the game's own skirts shorter and closer at the hem, for Outfit & Body Manager to wear.
+// Shorter Skirts: makes the game's own skirts shorter and closer at the hem, for the SolaceVI menu to put on.
 //
 // Every skirt is a folder in "Shorter Skirts" beside this file, with nothing in it but data:
 //   settings.ini   how much shorter, and how close
@@ -25,7 +25,7 @@
 #include "update.h"
 #include "version.h"
 
-#define NAME "Shorter Skirts"
+#define NAME "SolaceVI: Shorter Skirts"  // what the player reads; its files are called ShorterSkirts
 #define DISCORD "discord.gg/kd5SGZCt8M"
 
 namespace {
@@ -58,7 +58,7 @@ std::string g_watch = "not needed";  // reads.h
 enum { kFine, kMissing, kClosed, kOther } g_game = kFine;  // the game's files: used, not found, found but not opened, another version
 DWORD g_error;
 
-void say(const std::string& s) { logLine((NAME " " MOD_BUILD ": " + s).c_str()); }
+void say(const std::string& s) { logLine(("Shorter Skirts " MOD_BUILD ": " + s).c_str()); }
 using find::narrow;
 std::string seconds() { char t[32]; snprintf(t, sizeof t, "%.1f", double(GetTickCount64() - g_began) / 1000); return t; }
 std::string number(float v) {  // 3.5, 4
@@ -67,16 +67,38 @@ std::string number(float v) {  // 3.5, 4
     return t;
 }
 
-// The menu, whatever name its file has: its own, or the export every version since 1.3.9 has.
-bool menuIsIn() {
-    if (GetModuleHandleW(L"OutfitBodyManager.asi")) return true;
-    HMODULE all[1024];
-    DWORD bytes = 0;
-    if (!K32EnumProcessModules(GetCurrentProcess(), all, sizeof(all), &bytes)) return false;
-    for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024; ++i)
-        if (GetProcAddress(all[i], "OBM_CopyRuns")) return true;
+// The menu, whatever its file is called (it had another name before 2.0.0). By its file's name, or by two
+// functions every version since 1.3.9 gives out, SVI_CopyRuns and SVI_HookChainSelfTest: the letters in front go with the menu's name and
+// were others before, so any will do, as long as both have the same.
+bool isMenu(HMODULE m) {
+    wchar_t p[4096];
+    const DWORD n = GetModuleFileNameW(m, p, 4096);
+    if (n < 5 || n >= 4096 || _wcsicmp(p + n - 4, L".asi")) return false;
+    const wchar_t* name = wcsrchr(p, L'\\');
+    name = name ? name + 1 : p;
+    if (!_wcsicmp(name, L"SolaceVI.asi") || !_wcsicmp(name, L"OutfitBodyManager.asi")) return true;
+    const auto* base = reinterpret_cast<const uint8_t*>(m);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const auto dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir.VirtualAddress || !dir.Size) return false;
+    const auto* e = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + dir.VirtualAddress);
+    const auto* names = reinterpret_cast<const DWORD*>(base + e->AddressOfNames);
+    for (DWORD i = 0; i < e->NumberOfNames; ++i) {
+        const std::string f = reinterpret_cast<const char*>(base + names[i]);
+        const size_t at = f.find("_CopyRuns");
+        if (at != f.npos && at && at + 9 == f.size() && GetProcAddress(m, (f.substr(0, at) + "_HookChainSelfTest").c_str())) return true;
+    }
     return false;
 }
+HMODULE theMenu() {
+    HMODULE all[1024];
+    DWORD bytes = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), all, sizeof(all), &bytes)) return nullptr;
+    for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024; ++i)
+        if (all[i] != g_module && isMenu(all[i])) return all[i];
+    return nullptr;
+}
+bool menuIsIn() { return theMenu() != nullptr; }
 
 std::wstring mods() {  // the folder this file is in
     wchar_t path[1024];
@@ -324,7 +346,7 @@ void handOver() {
 // read it doesn't read again.
 DWORD WINAPI starter(void*) {
     g_stage = "waiting for the menu";
-    for (int i = 0; i < 40 && !menuIsIn(); ++i) Sleep(250);
+    for (int i = 0; i < 480 && !menuIsIn() && (i < 40 || !g_script); ++i) Sleep(250);  // what isn't in ten seconds after us, nor when the scripts run, isn't there
     g_stage = "the folder";
     const bool menu = menuIsIn(), other = otherHasIt();
     if (menu && !other) {
@@ -425,6 +447,7 @@ std::string logText() {
     if (const auto f = hook<int (*)(char*, int)>("getHookBuild")) f(name, sizeof name);
     line("runner: " + fileName(GetModuleHandleW(nullptr)) + " " + fileVersion(GetModuleHandleW(nullptr)));
     line(std::string("ViceHook: ") + (name[0] ? name : "unknown") + (g_vise ? ", VISE's own" : ""));
+    if (const HMODULE m = theMenu()) line("menu: " + fileName(m) + " " + fileVersion(m));
     line(std::string("VISE in the game: ") + (g_viseIn ? "yes" : "no"));
     if (const auto f = hook<uint32_t (*)()>("getGameVersion")) snprintf(name, sizeof name, "game: %08X", f()), line(name);
     HMODULE all[1024]; DWORD bytes = 0;
@@ -490,15 +513,16 @@ void scriptMain() {
     for (int i = 0; i < 180 && !g_ready; ++i) scriptWait(500);
     if (!g_ready) say(std::string("still looking for the game's files: ") + g_stage.load()), stop("off", NAME " couldn't start. Restart the game, or get help on " DISCORD);
     if (g_ready == 3) stop("off, SolaceVI Clothing has the same skirt", NAME " is off. Close the game and delete Pleated Mini from the SolaceVI Clothing folder.");
-    if (g_ready != 1) stop("off, Outfit & Body Manager isn't installed", NAME " needs the Outfit & Body Manager menu. Get it on " DISCORD);
+    if (g_ready != 1) stop("off, the SolaceVI menu isn't installed", NAME " needs the SolaceVI menu, 2.0.0 or newer. Get it on " DISCORD);
     if (g_skirts.empty()) stop("off, no skirts in its folder", NAME ": the Shorter Skirts folder is missing. Put it beside ShorterSkirts.asi.");
     for (Skirt& s : g_skirts) {
         const std::string size = number(s.length) + " cm shorter, hug " + number(s.hug);
         say(s.name + ": " + (s.wrong.empty() ? size : "the game's own shape, " + s.wrong) + " (settings.ini says " + s.asked + " and " + s.askedHug + "), swaps " +
             (s.swaps.empty() ? "none" : std::to_string(s.swaps.front()) + " to " + std::to_string(s.swaps.back())));
         s.used = s.wrong.empty() && ((s.length <= 0 && s.hug <= 0) || count(s) + int(reads::g_answered) > 0);  // nothing to use, or the game has it already
-        if (s.wrong.empty()) tell(s.name + (s.used ? ": " + size + "." : " is ready: " + size + ". You'll see it once she puts it on."));
-        else if (g_game != kMissing && g_game != kClosed) tell(s.name + " can't be changed: " + s.wrong + ". Help and updates: " DISCORD);
+        const std::string who = &s == &g_skirts[0] ? NAME ". " : "";
+        if (s.wrong.empty()) tell(who + s.name + (s.used ? ": " + size + "." : " is ready: " + size + ". You'll see it once she puts it on."));
+        else if (g_game != kMissing && g_game != kClosed) tell(who + s.name + " can't be changed: " + s.wrong + ". Help and updates: " DISCORD);
     }
     if (g_game == kMissing)
         tell(namedFolder().empty() ? NAME " can't find your game's files. Close the game, open options.ini in the Shorter Skirts folder and write the folder that has packs.rpf in it. Help: " DISCORD

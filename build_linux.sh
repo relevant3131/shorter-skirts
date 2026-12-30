@@ -15,19 +15,23 @@ $CXX $F -shared -Isdk -Isrc '-DUPDATE_HOST=L"127.0.0.1"' -DUPDATE_PORT=48217 -DU
 $CXX $F -shared tests/fake_vicehook.cpp -o build/ViceHook.dll -Wl,--out-implib,build/libfake.a & b=$!
 g++ -std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -Isrc tests/shape.cpp -lz -o build/shape & c=$!
 wait $a; wait $b; wait $c; wait $e
-echo 'extern "C" __declspec(dllexport) int OBM_CopyRuns() { return 1; }' | $CXX $F -shared -x c++ - -o build/OutfitBodyManager.asi
+# Stand-in menus: as it is now, as it was before 2.0.0, with a name it may get one day; and a mod that only looks a bit like it.
+menu() { echo "extern \"C\" __declspec(dllexport) int $2_CopyRuns() { return 1; } ${3-}" | $CXX $F -shared -x c++ - -o "build/$1.asi"; }
+menu SolaceVI SVI; menu OutfitBodyManager OBM; menu "SolaceVI Extras" SVX
+menu Later LTR 'extern "C" __declspec(dllexport) int LTR_HookChainSelfTest(char*, int) { return 0; }'
 $CXX $F tests/run.cpp build/libfake.a -o build/run.exe
 build/shape
 PWD0=$PWD
 run() { env -i WINEPREFIX="$PWD0/build/wine$wine" HOME="$HOME" PATH="$PATH" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" "$@"; }
 # A few Wines, so that none has too much to do. Each stays up until the end: one that is just closing takes a new program down with it.
+wine=0; run wineserver -p >/dev/null 2>&1 || run wineserver -p >/dev/null 2>&1 || true  # one alone first: they share a folder in /tmp
 for wine in 0 1 2 3 4 5 6 7; do (run wineserver -p; run wine wineboot -i) >/dev/null 2>&1 & done; wait || true
 wine=0
 done_() { for wine in 0 1 2 3 4 5 6 7; do run wineserver -k; done >/dev/null 2>&1 || true; }
 trap done_ EXIT
 ini='[skirt]\nshorter = %s\nhug = %s\n'
 case_() {  # a mods folder of its own for each case
-    d="build/test/$1"; mkdir -p "$d"; cp -r build/pack/* build/ViceHook.dll build/OutfitBodyManager.asi build/run.exe "$d/"
+    d="build/test/$1"; mkdir -p "$d"; cp -r build/pack/* build/ViceHook.dll build/SolaceVI.asi build/run.exe "$d/"
     [ "$1" = nogame ] || printf '[updates]\ncheck = 0\n' > "$d/Shorter Skirts/options.ini"  # the tests don't ask GitHub
 }
 pids=""; r=0
@@ -44,6 +48,10 @@ printf "$ini" 0 0 > "build/test/zero/Shorter Skirts/Pleated Mini/settings.ini"
 mkdir "build/test/design/Shorter Skirts/Purple"; echo '[design]' > "build/test/design/Shorter Skirts/Purple/design.ini"
 mkdir build/test/unknown/game; head -c 4096 /dev/zero > build/test/unknown/game/packs.rpf
 for n in nomenu nogame other empty zero design; do go $n $n; done
+for x in "old menu/zero/OutfitBodyManager" "later menu/zero/Later" "not the menu/notmenu/SolaceVI Extras"; do
+    n=${x%%/*}; m=${x##*/}; c=${x#*/}; c=${c%/*}; case_ "$n"; cp "build/$m.asi" "build/test/$n/"; printf "$ini" 0 0 > "build/test/$n/Shorter Skirts/Pleated Mini/settings.ini"
+    go "$n" $c T_MENU="$m.asi"
+done
 go unknown unknown FAKE_GAME=game
 if [ $# -gt 0 ]; then
     skirt() { case_ "$1"; cp "$game/shape.bin" "build/test/$1/Shorter Skirts/Pleated Mini/"; }

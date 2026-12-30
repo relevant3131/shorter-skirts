@@ -11,9 +11,9 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "FileDescription", "Shorter Skirts, needs Outfit & Body Manager"
+      VALUE "FileDescription", "SolaceVI: Shorter Skirts, needs the SolaceVI menu"
       VALUE "FileVersion", MOD_VERSION
-      VALUE "ProductName", "Shorter Skirts"
+      VALUE "ProductName", "SolaceVI: Shorter Skirts"
       VALUE "ProductVersion", MOD_VERSION
       VALUE "OriginalFilename", "ShorterSkirts.asi"
     END

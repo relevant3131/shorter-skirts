@@ -1,6 +1,6 @@
 # Notices
 
-Shorter Skirts is MIT licensed, see LICENSE. It has no files of the game in it, and nothing of other clothing mods.
+SolaceVI: Shorter Skirts is MIT licensed, see LICENSE. It has no files of the game in it, and nothing of other clothing mods.
 
 ## ViceHook
 

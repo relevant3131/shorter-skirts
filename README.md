@@ -1,10 +1,12 @@
 <p align="center">
-  <img src="media/banner.png" alt="Shorter Skirts, a GTA VI story mode mod. Requires Outfit &amp; Body Manager.">
+  <img src="media/banner.png" alt="SolaceVI: Shorter Skirts, a GTA VI story mode mod. Requires SolaceVI : Ped Creator - Create Your OWN Ped and SHARE.">
 </p>
+
+<h1 align="center">SolaceVI: Shorter Skirts</h1>
 
 <p align="center">
   <a href="https://github.com/relevant3131/shorter-skirts/releases/latest"><img src="https://img.shields.io/github/v/release/relevant3131/shorter-skirts?style=for-the-badge&amp;label=latest&amp;color=ff4fa0&amp;labelColor=1a1030" alt="Latest release"></a>
-  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><img src="https://img.shields.io/badge/requires-Outfit%20%26%20Body%20Manager-8a5cff?style=for-the-badge&amp;labelColor=1a1030" alt="Requires Outfit &amp; Body Manager"></a>
+  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><img src="https://img.shields.io/badge/requires-SolaceVI%202.0.0+-a855f7?style=for-the-badge&amp;labelColor=1a1030" alt="Requires SolaceVI 2.0.0 or newer"></a>
   <a href="https://discord.gg/kd5SGZCt8M"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=1a1030" alt="Discord"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2ec4b6?style=for-the-badge&amp;labelColor=1a1030" alt="MIT licence"></a>
 </p>
@@ -14,7 +16,7 @@
   <a href="https://discord.gg/kd5SGZCt8M">Discord</a> &nbsp;·&nbsp;
   <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="#change-the-length-and-hug">Change the size</a> &nbsp;·&nbsp;
-  <a href="https://github.com/relevant3131/outfit-body-manager">Outfit &amp; Body Manager</a>
+  <a href="https://github.com/relevant3131/outfit-body-manager">SolaceVI : Ped Creator</a>
 </h3>
 
 <p align="center">
@@ -23,9 +25,9 @@
 </p>
 
 > [!IMPORTANT]
-> **Shorter Skirts needs [Outfit & Body Manager](https://github.com/relevant3131/outfit-body-manager/releases/latest)**, our free in-game
+> **Shorter Skirts needs [SolaceVI : Ped Creator - Create Your OWN Ped and SHARE](https://github.com/relevant3131/outfit-body-manager/releases/latest)**, our free in-game
 > menu. It's how you put the skirt on, with every other piece of clothing in the game next to it.
-> **[Get Outfit & Body Manager](https://github.com/relevant3131/outfit-body-manager/releases/latest)** first, version 1.4.3 or newer.
+> **[Get SolaceVI](https://github.com/relevant3131/outfit-body-manager/releases/latest)** first, version 2.0.0 or newer.
 > Stuck on anything? **[Ask on our Discord](https://discord.gg/kd5SGZCt8M)**.
 
 <br>
@@ -60,7 +62,7 @@ It changes this one skirt and nothing else. Want another one done next? **[Tell 
 <table>
   <tr>
     <td align="center"><h3>1</h3></td>
-    <td><b>Get the menu.</b> Download <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Outfit &amp; Body Manager</a></b> and run its <code>Setup.exe</code> with the game closed. It asks for your mods folder and puts in <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> too if you don't have it. Already have the menu? Go to step 2.</td>
+    <td><b>Get the menu.</b> Download <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">SolaceVI</a></b> and run its <code>Setup.exe</code> with the game closed. It asks for your mods folder, and can put in <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> too. If you use VISE, say no to that, because VISE brings its own. Already have SolaceVI 2.0.0 or newer? Go to step 2.</td>
   </tr>
   <tr>
     <td align="center"><h3>2</h3></td>
@@ -72,7 +74,7 @@ It changes this one skirt and nothing else. Want another one done next? **[Tell 
   </tr>
   <tr>
     <td align="center"><h3>4</h3></td>
-    <td><b>Put it on.</b> Start the game as Lucia and hold <kbd>R3</kbd> and press <kbd>d-pad Left</kbd>, or press <kbd>F3</kbd>. Go to <b>Wardrobe</b> &gt; <b>Clothing</b> &gt; <b>Search All Clothing</b>, type <code>pleated mini</code> and pick a color.</td>
+    <td><b>Put it on.</b> Start the game as Lucia and hold <kbd>R3</kbd> and press <kbd>d-pad Left</kbd>, or press <kbd>F3</kbd>. Go to <b>Clothes</b> &gt; <b>Search All Clothing</b>, type <code>pleated mini</code> and pick a color.</td>
   </tr>
 </table>
 
@@ -81,7 +83,7 @@ Your mods folder should look like this, with your other mods around it:
 ```
 mods
 ├── ViceHook.dll
-├── OutfitBodyManager.asi
+├── SolaceVI.asi
 ├── ShorterSkirts.asi
 └── Shorter Skirts
     └── Pleated Mini
@@ -89,7 +91,7 @@ mods
         └── shape.bin
 ```
 
-When the game starts, a message says how short the skirt is set, or that it's ready for when she puts it on. Love the look? Save it in **My Outfits** in the menu, and show it off on
+When the game starts, a message says how short the skirt is set, or that it's ready for when she puts it on. Love the look? Save it in **My Looks** in the menu, and show it off on
 **[our Discord](https://discord.gg/kd5SGZCt8M)**.
 
 ## Change the length and hug
@@ -142,16 +144,16 @@ turn it off, set `check = 0` in `Shorter Skirts\options.ini`, a file the mod mak
 <summary><b>The skirt looks the same as before</b></summary>
 <br>
 
-Check that `ShorterSkirts.asi` is beside `OutfitBodyManager.asi`, and that the `Shorter Skirts` folder is right there too and not inside
+Check that `ShorterSkirts.asi` is beside `SolaceVI.asi`, and that the `Shorter Skirts` folder is right there too and not inside
 another folder. Then restart the game. The message at the start says if something is missing. If there's no message at all, your ViceHook
 may be too old: it needs 0.25.0 or newer, and the menu's `update.bat` updates it.
 </details>
 
 <details>
-<summary><b>It says it needs Outfit &amp; Body Manager</b></summary>
+<summary><b>It says it needs the SolaceVI menu</b></summary>
 <br>
 
-The menu isn't in the same mods folder. <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Get it here</a>, it's free.
+The menu isn't in the game. Put it in the same mods folder. <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Get it here</a>, it's free.
 </details>
 
 <details>
@@ -203,17 +205,17 @@ Shorter Skirts is the base. We're planning custom designs for this skirt that go
 work for those too. They'll be shown on **[our Discord](https://discord.gg/kd5SGZCt8M)** first, and that's the place to say what you'd like
 to see.
 
-## Outfit & Body Manager
+## SolaceVI : Ped Creator - Create Your OWN Ped and SHARE
 
 <p align="center">
-  <a href="https://github.com/relevant3131/outfit-body-manager"><img src="https://raw.githubusercontent.com/relevant3131/outfit-body-manager/main/media/promo/banner.png" alt="Outfit &amp; Body Manager: save, wear and share outfits and body types for Jason and Lucia"></a>
+  <a href="https://github.com/relevant3131/outfit-body-manager"><img src="https://raw.githubusercontent.com/relevant3131/outfit-body-manager/main/media/page/banner.jpg" alt="SolaceVI"></a>
 </p>
 
-The menu this mod runs with, and a lot more: every clothing piece, hairstyle, tattoo and accessory in the game, body and face shaping, whole
-looks saved and put back on, and a Windows app to share them as codes. It's free, and it's where you'll wear everything we make.
+The menu this mod runs with, and a lot more: make your own Jason, Lucia or ped with every clothing piece, hairstyle and tattoo in the game and
+sliders for body and face. Save the look, and share it with a code from the Windows app. It's free, and it's where you'll wear everything we make.
 
 <p align="center">
-  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><img src="https://img.shields.io/badge/Get%20Outfit%20%26%20Body%20Manager-8a5cff?style=for-the-badge" alt="Get Outfit &amp; Body Manager"></a>
+  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><img src="https://img.shields.io/badge/Get%20SolaceVI-a855f7?style=for-the-badge" alt="Get SolaceVI"></a>
   &nbsp;
   <a href="https://discord.gg/kd5SGZCt8M"><img src="https://img.shields.io/badge/Join%20the%20Discord-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Join the Discord"></a>
 </p>

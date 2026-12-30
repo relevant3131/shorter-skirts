@@ -45,16 +45,18 @@ int main(int argc, char** argv) {
     wchar_t me[4096];
     std::wstring at(me, GetModuleFileNameW(nullptr, me, 4096));
     at.resize(at.rfind(L'\\') + 1);
-    if (how != "nomenu") check(LoadLibraryW((at + L"OutfitBodyManager.asi").c_str()) != nullptr, "a stand-in menu loads");
+    const std::string which = *env("T_MENU") ? env("T_MENU") : "SolaceVI.asi";
+    const std::wstring menu(which.begin(), which.end());
+    if (how != "nomenu") check(LoadLibraryW((at + menu).c_str()) != nullptr, "a stand-in menu loads");
     const HMODULE plugin = LoadLibraryW((at + L"ShorterSkirts.asi").c_str());
     check(plugin != nullptr, "the plugin loads");
-    if (how == "nomenu") Sleep(10500);  // it waits ten seconds for the menu
+    if (how == "nomenu" || how == "notmenu") Sleep(10500);  // it waits ten seconds for the menu
     if (how == "shape") Sleep(3000);
     const int before = fakeSwaps();
     fakeRun();
     const bool worn = how == "shape" || how == "late" || how == "unused";
     if (!worn) check(!before && !fakeSwaps(), "nothing is changed");
-    if (how == "nomenu") check(says("needs the Outfit & Body Manager menu"), "without the menu: it says what it needs");
+    if (how == "nomenu" || how == "notmenu") check(says("needs the SolaceVI menu"), "without the menu: it says what it needs");
     else if (how == "nogame") check(says("can't find your game's files") && says("open options.ini") && GetFileAttributesW((at + L"Shorter Skirts\\options.ini").c_str()) != INVALID_FILE_ATTRIBUTES, "no game files: it says what to do, and the file for it is there");
     else if (how == "wrongfolder") check(says("can't find packs.rpf in the folder you wrote in options.ini"), "a wrong folder in options.ini: it says so");
     else if (how == "closed") check(says("found your game's files but can't open them (error 32)") && !says("can't find"), "found but not opened: it says that instead");
@@ -63,7 +65,7 @@ int main(int argc, char** argv) {
     else if (how == "refused") check(says("didn't take its shape"), "one piece refused: all of them are taken back, and it says so");
     else if (how == "unknown") check(says("this version of the game has another skirt"), "another version's skirt: it stays as it is, and it says so");
     else if (how == "zero") check(says("0 cm shorter, hug 0"), "both on 0: the game's own skirt");
-    else if (how == "design") check(says("Purple needs a newer Shorter Skirts"), "a design for a newer version: it says so");
+    else if (how == "design") check(says("Purple needs a newer SolaceVI: Shorter Skirts"), "a design for a newer version: it says so");
     else if (how == "shape") {
         check(before > 0 && fakeSwaps() == before && !says("can't"), "the skirt is handed over before the game's scripts run");
         check(fakeDump("handed.bin") == before, "and written down for the comparison");
@@ -86,7 +88,7 @@ int main(int argc, char** argv) {
         FILE* f = _wfopen((at + L"Shorter Skirts\\log.txt").c_str(), L"rb");
         std::string s(65536, 0); s.resize(f ? fread(&s[0], 1, s.size(), f) : 0); if (f) fclose(f);
         const char* me = getenv("USERNAME");
-        check(how == "nomenu" || how == "other" || how == "empty" || (s.find("told: ") != s.npos && s.find(":\\") == s.npos && s.find("someone") == s.npos && (!me || s.find(std::string("\\") + me) == s.npos)), "log.txt is there, with no folder in it");
+        check(how == "nomenu" || how == "notmenu" || how == "other" || how == "empty" || (s.find("told: ") != s.npos && s.find(":\\") == s.npos && s.find("someone") == s.npos && (!me || s.find(std::string("\\") + me) == s.npos)), "log.txt is there, with no folder in it");
         if (worn && getenv("FAKE_VISE")) check(s.find("9 of the skirt answered with ours") != s.npos && s.find("the game is using ours now") != s.npos, "and it says what the game asked for");
         printf("--- log.txt\n%s---\n", s.c_str());
     }
