@@ -30,25 +30,20 @@
 
 <br>
 
-<!-- PHOTOS: in-game screenshots go here. Same file names, and the page picks them up. -->
 <table>
   <tr>
-    <td width="33%"><img src="media/front.png" alt="The skirt from the front"></td>
-    <td width="33%"><img src="media/side.png" alt="The skirt from the side"></td>
-    <td width="33%"><img src="media/back.png" alt="The skirt from the back"></td>
+    <td width="33%"><img src="media/shorter-3.5.jpg" alt="Lucia in the black Pleated Mini Skirt, 3.5 cm shorter"></td>
+    <td width="33%"><img src="media/shorter-7.jpg" alt="Lucia in the brown plaid Pleated Mini Skirt, 7 cm shorter"></td>
+    <td width="33%"><img src="media/shorter-10.jpg" alt="Lucia in the white Pleated Mini Skirt, 10 cm shorter"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>3.5 cm shorter</b><br><code>shorter = 3.5</code></td>
+    <td align="center"><b>7 cm shorter</b><br><code>shorter = 7</code></td>
+    <td align="center"><b>10 cm shorter</b><br><code>shorter = 10</code></td>
   </tr>
 </table>
 
-<table>
-  <tr>
-    <td width="50%"><img src="media/before.png" alt="The game's own skirt"></td>
-    <td width="50%"><img src="media/after.png" alt="With Shorter Skirts"></td>
-  </tr>
-  <tr>
-    <td align="center">The game's own</td>
-    <td align="center">With Shorter Skirts</td>
-  </tr>
-</table>
+<p align="center"><sub>Photos from the game, with the light and the background cleaned up. The SolaceVI crop top isn't part of this download.</sub></p>
 
 ## What it does
 
@@ -97,9 +92,6 @@ mods
 When the game starts, a message says how short the skirt is set. Love the look? Save it in **My Outfits** in the menu, and show it off on
 **[our Discord](https://discord.gg/kd5SGZCt8M)**.
 
-<!-- PHOTO: the menu open with the skirt picked in Wardrobe -->
-<p align="center"><img src="media/menu.png" width="80%" alt="Picking the Pleated Mini Skirt in Outfit &amp; Body Manager"></p>
-
 ## Change the length and hug
 
 1. Close the game.
@@ -124,10 +116,12 @@ Some to start from:
 | Same length, less flare | `0` | `100` |
 | **Ours** | **`3.5`** | **`100`** |
 | Shorter, with the full flare | `5` | `0` |
+| Shorter still | `7` | `100` |
 | As short as it goes | `10` | `100` |
 
 > [!NOTE]
-> Up to about 5 cm the skirt covers everything while she stands. From about 9 cm it doesn't. Walking and sitting show more than standing.
+> 10 cm is very short. Up to about 5 cm the skirt covers everything while she stands, from about 9 cm it doesn't from every side, and walking
+> and sitting show more than standing.
 
 All nine colors share one shape, so they change together. Found a setting you like? Post it on
 **[Discord](https://discord.gg/kd5SGZCt8M)** so others can try it.
@@ -168,8 +162,8 @@ Those are posted on <a href="https://discord.gg/kd5SGZCt8M">Discord</a> first.
 <summary><b>Does it fit every body type?</b></summary>
 <br>
 
-It's the game's own skirt, so it follows the body and moves like before. We've tried it on Lucia at 3.5 cm. Fuller bodies and the shortest
-settings are less tried, and the body or legs may poke through in some poses. A lower <code>shorter</code> or <code>hug</code> helps, and a
+It's the game's own skirt, so it follows the body and moves like before. We've tried it on Lucia at 3.5, 7 and 10 cm, standing.
+Fuller bodies, walking and sitting are less tried, and the body or legs may poke through in some poses. A lower <code>shorter</code> or <code>hug</code> helps, and a
 screenshot on <a href="https://discord.gg/kd5SGZCt8M">Discord</a> helps us fix it.
 </details>
 
