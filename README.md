@@ -132,6 +132,10 @@ All nine colors share one shape, so they change together. Found a setting you li
 - **Remove:** delete `ShorterSkirts.asi` and the `Shorter Skirts` folder. Your saves and outfits stay as they are, and the skirt is the
   game's own again.
 
+When the game starts, the mod looks on this page for a newer version and shows a small message if there is one. It only asks GitHub which
+release is the newest: nothing about you is sent, and nothing is downloaded. As with any page you open, GitHub sees your internet address. To
+turn it off, set `check = 0` in `Shorter Skirts\options.ini`, a file the mod makes at its first start.
+
 ## Questions
 
 <details>
@@ -148,6 +152,22 @@ may be too old: it needs 0.25.0 or newer, and the menu's `update.bat` updates it
 <br>
 
 The menu isn't in the same mods folder. <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Get it here</a>, it's free.
+</details>
+
+<details>
+<summary><b>It says it can't find your game's files</b></summary>
+<br>
+
+The skirt comes out of your own game, so the mod has to find the file <code>packs.rpf</code> in your game folder. If it can't, close the
+game, open <code>Shorter Skirts\options.ini</code> with Notepad and write that folder after <code>folder =</code>, like
+<code>folder = D:\Games\GTA VI</code>. Then start the game again.
+</details>
+
+<details>
+<summary><b>Does it work with VISE?</b></summary>
+<br>
+
+It's built to since 1.0.2. If the skirt stays the same there, send us <code>vise.log</code> on <a href="https://discord.gg/kd5SGZCt8M">Discord</a>.
 </details>
 
 <details>
@@ -203,7 +223,7 @@ looks saved and put back on, and a Windows app to share them as codes. It's free
 <br>
 
 When the game starts, `ShorterSkirts.asi` reads the skirt from your own game files, moves its points in memory, and
-[ViceHook](https://github.com/0x000NULL/vicehook) hands the result to the game when it loads the skirt. Nothing on disk changes.
+[ViceHook](https://github.com/0x000NULL/vicehook) hands the result to the game when it loads the skirt. No file of the game changes.
 
 `shape.bin` holds no model and no pictures. It says where the game keeps the skirt, which place on the skirt's moving cloth each point belongs
 to at each length, and, as two small tables, how far out the cloth and the legs are, so the hem stays off the legs.

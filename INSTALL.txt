@@ -1,4 +1,4 @@
-SHORTER SKIRTS 1.0.0, for GTA VI story mode
+SHORTER SKIRTS 1.0.2, for GTA VI story mode
 ===========================================
 
 Needs Outfit & Body Manager 1.4.3 or newer, free: https://github.com/relevant3131/outfit-body-manager/releases/latest
@@ -19,6 +19,12 @@ Save the file and restart the game. All nine colors change together.
 
 UPDATE
 Write down your two numbers, copy the new files over the old ones, and put your numbers back.
+
+A small message at the start says when a newer version is out. For that it asks GitHub which one is the newest, and nothing else.
+To turn it off, set check = 0 in Shorter Skirts\options.ini, a file the mod makes at its first start.
+
+IF IT CAN'T FIND YOUR GAME'S FILES
+Close the game, open Shorter Skirts\options.ini with Notepad, and write the folder that has packs.rpf in it after "folder =".
 
 TAKE IT OUT
 Delete ShorterSkirts.asi and the Shorter Skirts folder. The skirt is the game's own again, and your saves and outfits stay as they are.

@@ -3,19 +3,24 @@
 // Every skirt is a folder in "Shorter Skirts" beside this file, with nothing in it but data:
 //   settings.ini   how much shorter, and how close
 //   shape.bin      where the game keeps that skirt's points, and how they may move (shape.h, tools/make_shape.py)
+// options.ini in the same folder is made here at the first start: where the game is, if it can't be found, and the update check (update.h).
 //
 // The skirt is read from the player's own game, its points are moved in memory, and ViceHook hands the result to the game when it loads
-// the skirt. Nothing on disk changes, and the colors and pictures stay the game's.
+// the skirt. No file of the game changes, and the colors and pictures stay the game's. Where the game is: find.h.
 #include "vicehook.h"
 
 #include <psapi.h>
+#include <io.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "find.h"
 #include "shape.h"
+#include "update.h"
 #include "version.h"
 
 #define NAME "Shorter Skirts"
@@ -28,20 +33,23 @@ struct Skirt {
     std::string name, wrong, asked, askedHug;  // wrong: why it keeps the game's own shape; asked: what settings.ini says
     std::vector<int> swaps;                    // ViceHook's numbers for what is handed over
     float length = 0, hug = 0;                 // shorter by, in cm; how close, in percent
+    Bytes shape;
     int reads = 0;
 };
 
 HMODULE g_module;
 std::vector<Skirt> g_skirts;
 std::vector<std::string> g_newer;  // designs that need a newer version than this
+std::vector<std::string> g_looked; // where the game was looked for, for the log
 std::atomic<int> g_ready{0};       // 0: not yet, 1: on, 2: no menu, 3: SolaceVI Clothing has the skirt
+std::atomic<bool> g_script{false}; // the game's scripts run
+bool g_vise;                       // VISE is in, with its own ViceHook
+bool g_late;                       // the game was found after that
+enum { kFine, kMissing, kClosed, kOther } g_game = kFine;  // the game's files: used, not found, found but not opened, another version
+DWORD g_error;
 
 void say(const std::string& s) { logLine((NAME " " MOD_VERSION ": " + s).c_str()); }
-std::string narrow(const std::wstring& w) {
-    std::string s(w.size() * 3 + 1, 0);
-    s.resize(size_t(WideCharToMultiByte(CP_UTF8, 0, w.c_str(), int(w.size()), &s[0], int(s.size()), nullptr, nullptr)));
-    return s;
-}
+using find::narrow;
 std::string number(float v) {  // 3.5, 4
     char t[32];
     snprintf(t, sizeof t, "%.4g", double(v));
@@ -96,13 +104,15 @@ void takeOut(Skirt& s) {
     s.swaps.clear();
 }
 // One piece of the model, with our bytes in its place. The game may ask for it alone, or with what fills it up to a round size.
+// VISE's ViceHook only knows the names of texture stores (.ttpf): a swap that names packs.rpf is taken there, and never used. One
+// that names no file goes by the place and both sizes alone, which no other piece shares.
 bool hand(Skirt& s, uint64_t offset, uint32_t stored, uint32_t size, const uint8_t* bytes) {
     uint32_t before = 0;
     for (uint32_t to : {1u, 16u, 256u, 512u}) {
         const uint32_t n = (stored + to - 1) / to * to;
         if (n == before) continue;
         before = n;
-        const int id = textureSwapAdd("packs.rpf", offset, n, size, bytes);
+        const int id = textureSwapAdd(g_vise ? nullptr : "packs.rpf", offset, n, size, bytes);
         if (!id) return false;
         s.swaps.push_back(id);
     }
@@ -115,30 +125,19 @@ struct Reader {
     std::string text(int n) { std::string s; for (int i = 0; i < n; ++i) if (const char c = get<char>()) s += c; return s; }
 };
 
-FILE* openModels() {
-    std::vector<std::wstring> dirs;
-    char info[8192] = "";
-    rpfModInfo(info, sizeof info);
-    if (const char* a = strstr(info, "game folder: ")) {
-        a += 13;
-        const char* b = strchr(a, '\n');
-        const int n = b ? int(b - a) : int(strlen(a));
-        std::wstring w(size_t(n) + 1, 0);
-        w.resize(size_t(MultiByteToWideChar(CP_UTF8, 0, a, n, &w[0], n)));
-        dirs.push_back(w);
-    }
-    wchar_t exe[1024];
-    if (const DWORD n = GetModuleFileNameW(nullptr, exe, 1024); n && n < 1024) dirs.push_back(std::wstring(exe, n).substr(0, std::wstring(exe, n).find_last_of(L"\\/")));
-    for (const std::wstring& d : dirs) {
-        const int fd = _wsopen((d + L"\\packs.rpf").c_str(), 0x8000 /* binary, to read */, 0x40 /* others may too */, 0);
-        if (fd >= 0) return _fdopen(fd, "rb");
-    }
-    return nullptr;
+FILE* openFile(const std::wstring& path, DWORD& error) {  // to read, whatever others do with it
+    const HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    error = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+    if (h == INVALID_HANDLE_VALUE) return nullptr;
+    const int fd = _open_osfhandle(intptr_t(h), 0x8000 /* binary */);
+    if (fd < 0) return CloseHandle(h), nullptr;
+    return _fdopen(fd, "rb");
 }
 
 // shape.bin, as tools/make_shape.py writes it: every level of the skirt or none, at the length nearest to the one asked for.
-std::string putShape(Skirt& s, const Bytes& d) {
-    Reader r{d};
+// f: the game's packs.rpf; without it only the numbers are checked.
+std::string putShape(Skirt& s, FILE* f) {
+    Reader r{s.shape};
     if (r.text(4) != "SVS2") return "shape.bin isn't one";
     shape::Fit fit;
     const uint32_t lengths = r.get<uint32_t>(), models = r.get<uint32_t>();
@@ -153,10 +152,8 @@ std::string putShape(Skirt& s, const Bytes& d) {
     }
     if (pick == SIZE_MAX || !r.ok) return "shape.bin is damaged";
     s.length = ups[pick];
-    if (s.length <= 0 && s.hug <= 0) return "";  // the game's own
+    if (!f) return "";
     fit.up = s.length / 100., fit.hug = s.hug / 100.;
-    FILE* f = openModels();
-    if (!f) return "the game's packs.rpf wasn't found";
     std::string wrong;
     for (uint32_t m = 0; m < models && wrong.empty(); ++m) {
         const std::string name = r.text(16);
@@ -180,9 +177,8 @@ std::string putShape(Skirt& s, const Bytes& d) {
         else if (!shape::make(f, chunks, was, streams, fit, ties, out)) wrong = "this version of the game has another skirt than the one it knows (" + name + ")";
         size_t at = 0;
         for (size_t i = 0; i < chunks.size() && wrong.empty(); at += chunks[i++].size)
-            if (!hand(s, chunks[i].offset, chunks[i].stored, chunks[i].size, &out[at])) wrong = "ViceHook didn't take its shape";
+            if (!hand(s, chunks[i].offset, chunks[i].stored, chunks[i].size, &out[at])) wrong = std::string(g_vise ? "VISE" : "ViceHook") + " didn't take its shape";
     }
-    fclose(f);
     if (!wrong.empty()) takeOut(s);
     return wrong;
 }
@@ -194,17 +190,108 @@ void open(const std::wstring& folder) {
     if (!there(folder + L"\\settings.ini")) return;
     s.length = setting(folder, L"shorter", L"3.5", 10, s.asked);
     s.hug = setting(folder, L"hug", L"100", 130, s.askedHug);
-    Bytes b;
-    s.wrong = load(folder + L"\\shape.bin", b) ? putShape(s, b) : "shape.bin is missing";
+    s.wrong = load(folder + L"\\shape.bin", s.shape) ? putShape(s, nullptr) : "shape.bin is missing";
     g_skirts.push_back(std::move(s));
+}
+
+std::wstring optionsIni() { return mods() + L"Shorter Skirts\\options.ini"; }
+std::wstring namedFolder() {  // the one the player wrote in options.ini
+    wchar_t v[4096];
+    GetPrivateProfileStringW(L"game", L"folder", L"", v, 4096, optionsIni().c_str());
+    return find::tidy(v);
+}
+// Never made over one that's there, and not in the download, so an update leaves the player's alone. In UTF-16, so that any folder's name fits.
+void makeOptions() {
+    static const wchar_t text[] = L"\xFEFF; Close the game before you change these, or restart it after.\r\n\r\n[game]\r\n"
+                                  L"; Leave this empty, unless Shorter Skirts says it can't find your game. Then write the folder that has packs.rpf in it, like\r\n"
+                                  L"; folder = D:\\Games\\GTA VI\r\nfolder =\r\n\r\n[updates]\r\n"
+                                  L"; 1: when the game starts, ask GitHub if there's a newer Shorter Skirts, and say so. Nothing is downloaded. 0: don't ask.\r\ncheck = 1\r\n";
+    const HANDLE h = CreateFileW(optionsIni().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n; WriteFile(h, text, sizeof text - sizeof *text, &n, nullptr);
+    CloseHandle(h);
+}
+
+// Finds the game's packs.rpf and hands the skirts over. The first places are where it has always looked, so what worked goes on the same
+// way. The game may not have the file open yet, so that is looked at again until its scripts have run for a while.
+void handOver() {
+    bool any = false;
+    for (const Skirt& s : g_skirts) any |= s.wrong.empty() && (s.length > 0 || s.hug > 0);
+    if (!any) return;
+    struct Tried { find::Place place; int how; DWORD error; std::string why; };  // how: as g_game
+    std::vector<Tried> tried;
+    find::Open open;
+    const auto tryIt = [&](const find::Place& p) {
+        Tried* t = nullptr;
+        for (Tried& o : tried) if (!_wcsicmp(o.place.path.c_str(), p.path.c_str())) t = &o;
+        if (t && t->how != kClosed && t->how != kMissing) return t->place.games |= p.games, false;
+        if (!t) tried.push_back({p, kMissing, 0, ""}), t = &tried.back();
+        t->place.games |= p.games;
+        FILE* f = openFile(p.path, t->error);
+        const DWORD e = t->error;
+        t->how = f ? kOther : e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND || e == ERROR_INVALID_NAME || e == ERROR_BAD_PATHNAME || e == ERROR_NOT_READY || e == ERROR_INVALID_DRIVE || e == ERROR_BAD_NETPATH || e == ERROR_BAD_NET_NAME ? kMissing : kClosed;
+        if (!f) return false;
+        bool in = false;
+        for (Skirt& s : g_skirts) {
+            if (s.shape.empty() || (s.length <= 0 && s.hug <= 0)) continue;
+            s.wrong = putShape(s, f);
+            in |= s.wrong.empty();
+            if (!s.wrong.empty()) t->why = s.wrong;
+        }
+        fclose(f);
+        if (in) t->how = kFine;
+        return in;
+    };
+    const auto search = [&] {
+        std::vector<find::Place> places;
+        find::add(places, namedFolder(), "options.ini");
+        char info[8192] = "";
+        rpfModInfo(info, sizeof info);
+        g_vise = strstr(info, "vicerpf backend unavailable") != nullptr;  // what VISE's answers, and only that
+        if (const char* a = strstr(info, "game folder: ")) {
+            a += 13;
+            const char* b = strchr(a, '\n');
+            const int n = b ? int(b - a) : int(strlen(a));
+            std::wstring w(size_t(n) + 1, 0);
+            w.resize(size_t(MultiByteToWideChar(CP_UTF8, 0, a, n, &w[0], n)));
+            if (w == L"not found") g_looked.push_back("ViceHook doesn't know the game's folder");
+            else find::add(places, w, "ViceHook's folder");
+        } else g_looked.push_back(g_vise ? "VISE doesn't say where the game is" : "ViceHook doesn't say where the game is");
+        find::add(places, find::programFolder(), "the program's folder");
+        for (const find::Place& p : places) if (tryIt(p)) return true;
+        ULONGLONG since = 0, start = GetTickCount64();
+        for (int round = 0;; ++round) {
+            for (const std::wstring& f : open.files()) {
+                if (tryIt({f, "the game has it open", true})) return true;
+                for (const Tried& t : tried) if (t.place.games && t.how == kOther) return false;  // the game's own, and not the skirt we know
+            }
+            if (!round) { const size_t had = places.size(); find::addNamed(places); for (size_t i = had; i < places.size(); ++i) if (tryIt(places[i])) return true; }
+            else if (round % 8 == 0) for (size_t i = 0; i < tried.size(); ++i) if (tried[i].how == kClosed) { const find::Place p = tried[i].place; if (tryIt(p)) return true; }  // maybe only for a moment
+            const ULONGLONG now = GetTickCount64();
+            if (g_script && !since) since = now;
+            if ((since && now - since > 20000) || now - start > 900000) return false;
+            Sleep(500);
+        }
+    };
+    const bool found = search();
+    g_late = found && g_script;
+    if (!found) {
+        g_game = kMissing;
+        for (const Tried& t : tried) if (t.how == kOther) g_game = kOther;
+        for (const Tried& t : tried) if (t.how == kClosed && g_game == kMissing) g_game = kClosed, g_error = t.error;
+        for (Skirt& s : g_skirts) if (s.wrong.empty()) s.wrong = g_game == kClosed ? "the game's packs.rpf was found but couldn't be opened (error " + std::to_string(g_error) + ")" : "the game's packs.rpf wasn't found";
+    }
+    for (const Tried& t : tried)
+        g_looked.push_back(find::shown(t.place.path) + " (" + t.place.how + "): " + (t.how == kFine ? "this is it" : t.how == kMissing ? "not there" : t.how == kOther ? "there, but " + t.why : "there, but it couldn't be opened, error " + std::to_string(t.error)));
+    g_looked.push_back("files the game has open: " + open.says());
 }
 
 // The skirts are handed over long before the game's scripts run: Lucia may be wearing one in the save, and what the game has already
 // read it doesn't read again.
 DWORD WINAPI starter(void*) {
     for (int i = 0; i < 40 && !menuIsIn(); ++i) Sleep(250);
-    const bool menu = menuIsIn();
-    if (menu && !otherHasIt()) {
+    const bool menu = menuIsIn(), other = otherHasIt();
+    if (menu && !other) {
         const std::wstring at = mods() + L"Shorter Skirts\\";
         WIN32_FIND_DATAW d;
         const HANDLE h = FindFirstFileW((at + L"*").c_str(), &d);
@@ -212,19 +299,46 @@ DWORD WINAPI starter(void*) {
             do if ((d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && d.cFileName[0] != L'.') open(at + d.cFileName);
             while (FindNextFileW(h, &d));
             FindClose(h);
+            makeOptions();
         }
+        handOver();
     }
-    g_ready = !menu ? 2 : otherHasIt() ? 3 : 1;
+    g_ready = !menu ? 2 : other ? 3 : 1;
     FreeLibraryAndExitThread(g_module, 0);
+}
+
+// Looks for a newer version once, on a thread of its own, from the moment the game's scripts run.
+std::string g_newest;
+std::atomic<bool> g_asked{false};
+DWORD WINAPI asker(void*) {
+    g_newest = update::newer(update::ask(), MOD_VERSION);
+    g_asked = true;
+    FreeLibraryAndExitThread(g_module, 0);
+}
+void startThread(LPTHREAD_START_ROUTINE run) {
+    HMODULE held;  // the plugin stays loaded until the thread is over
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&g_module), &held)) return;
+    if (const HANDLE h = CreateThread(nullptr, 0, run, nullptr, 0, nullptr)) CloseHandle(h);
+    else FreeLibrary(held);
+}
+void tellNewer() {
+    if (!g_asked) return;
+    g_asked = false;
+    if (g_newest.empty()) return;
+    say(g_newest + " is out");
+    showNotification((NAME " " + g_newest + " is out. Get it on GitHub or " DISCORD).c_str());
 }
 
 [[noreturn]] void stop(const char* log, const char* told) {
     say(log), showNotification(told);
-    for (;;) scriptWait(60000);
+    for (;;) tellNewer(), scriptWait(1000);
 }
 
 void scriptMain() {
-    for (int i = 0; i < 60 && !g_ready; ++i) scriptWait(500);
+    g_script = true;
+    if (GetPrivateProfileIntW(L"updates", L"check", 1, optionsIni().c_str())) startThread(asker);
+    for (int i = 0; i < 180 && !g_ready; ++i) scriptWait(500);
+    if (!g_ready) stop("off, it's still looking for the game's files", NAME " couldn't start. Restart the game, or get help on " DISCORD);
     if (g_ready == 3) stop("off, SolaceVI Clothing has the same skirt", NAME " is off. Close the game and delete Pleated Mini from the SolaceVI Clothing folder.");
     if (g_ready != 1) stop("off, Outfit & Body Manager isn't installed", NAME " needs the Outfit & Body Manager menu. Get it on " DISCORD);
     if (g_skirts.empty()) stop("off, no skirts in its folder", NAME ": the Shorter Skirts folder is missing. Put it beside ShorterSkirts.asi.");
@@ -232,13 +346,21 @@ void scriptMain() {
         const std::string size = number(s.length) + " cm shorter, hug " + number(s.hug);
         say(s.name + ": " + (s.wrong.empty() ? size : "the game's own shape, " + s.wrong) + " (settings.ini says " + s.asked + " and " + s.askedHug + "), swaps " +
             (s.swaps.empty() ? "none" : std::to_string(s.swaps.front()) + " to " + std::to_string(s.swaps.back())));
-        showNotification((s.name + (s.wrong.empty() ? ": " + size + "." : " can't be changed: " + s.wrong + ". Help and updates: " DISCORD)).c_str());
+        if (s.wrong.empty()) showNotification((s.name + ": " + size + "." + (g_late ? " If it looks the same, take it off and put it on again." : "")).c_str());
+        else if (g_game != kMissing && g_game != kClosed) showNotification((s.name + " can't be changed: " + s.wrong + ". Help and updates: " DISCORD).c_str());
     }
+    if (g_game == kMissing)
+        showNotification(namedFolder().empty() ? NAME " can't find your game's files. Close the game, open options.ini in the Shorter Skirts folder and write the folder that has packs.rpf in it. Help: " DISCORD
+                                               : NAME " can't find packs.rpf in the folder you wrote in options.ini. Close the game and write the one that has packs.rpf in it. Help: " DISCORD);
+    if (g_game == kClosed)
+        showNotification((NAME " found your game's files but can't open them (error " + std::to_string(g_error) + "). Close other programs that use them, like mod tools, and restart the game. Help: " DISCORD).c_str());
+    for (const std::string& l : g_looked) say(l);
     for (const std::string& n : g_newer) {
         say(n + ": this design needs a newer version");
         showNotification((n + " needs a newer " NAME ". Get it on " DISCORD).c_str());
     }
     for (;;) {
+        tellNewer();
         for (Skirt& s : g_skirts) {
             int n = 0;
             for (int i : s.swaps) if (const int k = textureSwapReads(i); k > 0) n += k;
@@ -254,11 +376,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_module = module;
         DisableThreadLibraryCalls(module);
         scriptRegister(module, scriptMain);
-        HMODULE held;  // the plugin stays loaded until the thread is over
-        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&g_module), &held)) {
-            if (const HANDLE h = CreateThread(nullptr, 0, starter, nullptr, 0, nullptr)) CloseHandle(h);
-            else FreeLibrary(held);
-        }
+        startThread(starter);
     } else if (reason == DLL_PROCESS_DETACH) {
         scriptUnregister(module);  // ViceHook takes a plugin's swaps away with it
     }
