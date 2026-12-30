@@ -1,0 +1,11 @@
+LIBRARY ViceHook.dll
+EXPORTS
+  scriptRegister
+  scriptUnregister
+  scriptWait
+  showNotification
+  logLine
+  textureSwapAdd
+  textureSwapRemove
+  textureSwapReads
+  rpfModInfo

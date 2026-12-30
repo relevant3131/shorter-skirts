@@ -1,0 +1,24 @@
+SHORTER SKIRTS 1.0.0, for GTA VI story mode
+===========================================
+
+Needs Outfit & Body Manager 1.4.3 or newer, free: https://github.com/relevant3131/outfit-body-manager/releases/latest
+Help, updates and new designs: https://discord.gg/kd5SGZCt8M
+
+INSTALL
+1. Close the game.
+2. Copy ShorterSkirts.asi and the Shorter Skirts folder into your mods folder, next to OutfitBodyManager.asi and ViceHook.dll.
+3. Start the game and open the menu: hold R3 and press d-pad Left, or press F3.
+4. As Lucia, go to Wardrobe, then Clothing, choose Search All Clothing, type "pleated mini" and pick any color of the Pleated Mini Skirt.
+
+LENGTH AND HUG
+Open Shorter Skirts\Pleated Mini\settings.ini with Notepad.
+  shorter   0 to 10, in centimetres, in steps of 0.5. 3.5 is ours, 0 is the game's own length.
+            Up to about 5 the skirt covers everything while she stands. From about 9 it doesn't.
+  hug       0 to 130, in percent. 0 is the game's own flare, 100 is ours, 130 is closest.
+Save the file and restart the game. All nine colors change together.
+
+UPDATE
+Write down your two numbers, copy the new files over the old ones, and put your numbers back.
+
+TAKE IT OUT
+Delete ShorterSkirts.asi and the Shorter Skirts folder. The skirt is the game's own again, and your saves and outfits stay as they are.

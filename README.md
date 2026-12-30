@@ -1,0 +1,226 @@
+<p align="center">
+  <img src="media/banner.png" alt="Shorter Skirts, a GTA VI story mode mod. Requires Outfit &amp; Body Manager.">
+</p>
+
+<p align="center">
+  <a href="https://github.com/relevant3131/shorter-skirts/releases/latest"><img src="https://img.shields.io/github/v/release/relevant3131/shorter-skirts?style=for-the-badge&amp;label=latest&amp;color=ff4fa0&amp;labelColor=1a1030" alt="Latest release"></a>
+  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><img src="https://img.shields.io/badge/requires-Outfit%20%26%20Body%20Manager-8a5cff?style=for-the-badge&amp;labelColor=1a1030" alt="Requires Outfit &amp; Body Manager"></a>
+  <a href="https://discord.gg/kd5SGZCt8M"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=1a1030" alt="Discord"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2ec4b6?style=for-the-badge&amp;labelColor=1a1030" alt="MIT licence"></a>
+</p>
+
+<h3 align="center">
+  <a href="https://github.com/relevant3131/shorter-skirts/releases/latest">Download</a> &nbsp;·&nbsp;
+  <a href="https://discord.gg/kd5SGZCt8M">Discord</a> &nbsp;·&nbsp;
+  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="#change-the-length-and-hug">Change the size</a> &nbsp;·&nbsp;
+  <a href="https://github.com/relevant3131/outfit-body-manager">Outfit &amp; Body Manager</a>
+</h3>
+
+<p align="center">
+  A free mod for GTA VI story mode that makes Lucia's <b>Pleated Mini Skirt</b> shorter and closer at the hem.<br>
+  You choose how much, in all nine of its colors.
+</p>
+
+> [!IMPORTANT]
+> **Shorter Skirts needs [Outfit & Body Manager](https://github.com/relevant3131/outfit-body-manager/releases/latest)**, our free in-game
+> menu. It's how you put the skirt on, with every other piece of clothing in the game next to it.
+> **[Get Outfit & Body Manager](https://github.com/relevant3131/outfit-body-manager/releases/latest)** first, version 1.4.3 or newer.
+> Stuck on anything? **[Ask on our Discord](https://discord.gg/kd5SGZCt8M)**.
+
+<br>
+
+<!-- PHOTOS: in-game screenshots go here. Same file names, and the page picks them up. -->
+<table>
+  <tr>
+    <td width="33%"><img src="media/front.png" alt="The skirt from the front"></td>
+    <td width="33%"><img src="media/side.png" alt="The skirt from the side"></td>
+    <td width="33%"><img src="media/back.png" alt="The skirt from the back"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="media/before.png" alt="The game's own skirt"></td>
+    <td width="50%"><img src="media/after.png" alt="With Shorter Skirts"></td>
+  </tr>
+  <tr>
+    <td align="center">The game's own</td>
+    <td align="center">With Shorter Skirts</td>
+  </tr>
+</table>
+
+## What it does
+
+- **Shorter:** 3.5 cm as it comes, and anything from 0 to 10 cm if you change it.
+- **Closer fit:** the pleats stay, and the hem flares out less.
+- **All nine colors:** Black, Black Pinstripe, Blue Plaid, Gray Olive Plaid, Midnight Blue Pinstripe, Muted Brown Plaid, Steel Gray
+  Plaid, White and Yellow Plaid. They look as they do in the game.
+- **Still the game's skirt:** no new model and no replaced files. Delete the mod and everything is as it was.
+
+It changes this one skirt and nothing else. Want another one done next? **[Tell us on Discord](https://discord.gg/kd5SGZCt8M)**.
+
+## Install
+
+<table>
+  <tr>
+    <td align="center"><h3>1</h3></td>
+    <td><b>Get the menu.</b> Download <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Outfit &amp; Body Manager</a></b> and run its <code>Setup.exe</code> with the game closed. It asks for your mods folder and puts in <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> too if you don't have it. Already have the menu? Go to step 2.</td>
+  </tr>
+  <tr>
+    <td align="center"><h3>2</h3></td>
+    <td><b>Get this mod.</b> Download <b><code>ShorterSkirts-&lt;version&gt;.zip</code></b> from <b><a href="https://github.com/relevant3131/shorter-skirts/releases/latest">Releases</a></b> and open it.</td>
+  </tr>
+  <tr>
+    <td align="center"><h3>3</h3></td>
+    <td><b>Copy both things in it</b>, <code>ShorterSkirts.asi</code> and the <code>Shorter Skirts</code> folder, into the same mods folder.</td>
+  </tr>
+  <tr>
+    <td align="center"><h3>4</h3></td>
+    <td><b>Put it on.</b> Start the game as Lucia and hold <kbd>R3</kbd> and press <kbd>d-pad Left</kbd>, or press <kbd>F3</kbd>. Go to <b>Wardrobe</b> &gt; <b>Clothing</b> &gt; <b>Search All Clothing</b>, type <code>pleated mini</code> and pick a color.</td>
+  </tr>
+</table>
+
+Your mods folder should look like this, with your other mods around it:
+
+```
+mods
+├── ViceHook.dll
+├── OutfitBodyManager.asi
+├── ShorterSkirts.asi
+└── Shorter Skirts
+    └── Pleated Mini
+        ├── settings.ini
+        └── shape.bin
+```
+
+When the game starts, a message says how short the skirt is set. Love the look? Save it in **My Outfits** in the menu, and show it off on
+**[our Discord](https://discord.gg/kd5SGZCt8M)**.
+
+<!-- PHOTO: the menu open with the skirt picked in Wardrobe -->
+<p align="center"><img src="media/menu.png" width="80%" alt="Picking the Pleated Mini Skirt in Outfit &amp; Body Manager"></p>
+
+## Change the length and hug
+
+1. Close the game.
+2. In your mods folder, open **`Shorter Skirts\Pleated Mini\settings.ini`** with Notepad.
+3. Change the two numbers, save the file, and start the game.
+
+```ini
+shorter = 3.5
+hug = 100
+```
+
+| Setting | Goes from | What it does |
+| --- | --- | --- |
+| **`shorter`** | `0` to `10` | How many centimetres shorter than the game's own, in steps of 0.5 |
+| **`hug`** | `0` to `130` | How closely the lower part follows the body. `0` is the game's own flare, `100` is ours, `130` is closest |
+
+Some to start from:
+
+| Look | `shorter` | `hug` |
+| --- | --- | --- |
+| The game's own skirt | `0` | `0` |
+| Same length, less flare | `0` | `100` |
+| **Ours** | **`3.5`** | **`100`** |
+| Shorter, with the full flare | `5` | `0` |
+| As short as it goes | `10` | `100` |
+
+> [!NOTE]
+> Up to about 5 cm the skirt covers everything while she stands. From about 9 cm it doesn't. Walking and sitting show more than standing.
+
+All nine colors share one shape, so they change together. Found a setting you like? Post it on
+**[Discord](https://discord.gg/kd5SGZCt8M)** so others can try it.
+
+## Updating and removing
+
+- **Update:** write down your two numbers, copy the new files over the old ones, and put your numbers back.
+- **Remove:** delete `ShorterSkirts.asi` and the `Shorter Skirts` folder. Your saves and outfits stay as they are, and the skirt is the
+  game's own again.
+
+## Questions
+
+<details>
+<summary><b>The skirt looks the same as before</b></summary>
+<br>
+
+Check that `ShorterSkirts.asi` is beside `OutfitBodyManager.asi`, and that the `Shorter Skirts` folder is right there too and not inside
+another folder. Then restart the game. The message at the start says if something is missing. If there's no message at all, your ViceHook
+may be too old: it needs 0.25.0 or newer, and the menu's `update.bat` updates it.
+</details>
+
+<details>
+<summary><b>It says it needs Outfit &amp; Body Manager</b></summary>
+<br>
+
+The menu isn't in the same mods folder. <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Get it here</a>, it's free.
+</details>
+
+<details>
+<summary><b>It says this version of the game has another skirt</b></summary>
+<br>
+
+It's made for GTA VI 1.0.2.1. A game update can move or change the skirt, and then the mod leaves it alone until there's a new version.
+Those are posted on <a href="https://discord.gg/kd5SGZCt8M">Discord</a> first.
+</details>
+
+<details>
+<summary><b>Does it fit every body type?</b></summary>
+<br>
+
+It's the game's own skirt, so it follows the body and moves like before. We've tried it on Lucia at 3.5 cm. Fuller bodies and the shortest
+settings are less tried, and the body or legs may poke through in some poses. A lower <code>shorter</code> or <code>hug</code> helps, and a
+screenshot on <a href="https://discord.gg/kd5SGZCt8M">Discord</a> helps us fix it.
+</details>
+
+<details>
+<summary><b>Does it work with my other mods, or online?</b></summary>
+<br>
+
+It runs beside other mods, except one that changes this same skirt. It's for story mode only.
+</details>
+
+Anything else? Send a screenshot and the `ViceHook.log` from your mods folder to **[our Discord](https://discord.gg/kd5SGZCt8M)** and
+we'll have a look.
+
+## Custom skirts
+
+Shorter Skirts is the base. We're planning custom designs for this skirt that go on top of it, so the length and hug you pick here will
+work for those too. They'll be shown on **[our Discord](https://discord.gg/kd5SGZCt8M)** first, and that's the place to say what you'd like
+to see.
+
+## Outfit & Body Manager
+
+<p align="center">
+  <a href="https://github.com/relevant3131/outfit-body-manager"><img src="https://raw.githubusercontent.com/relevant3131/outfit-body-manager/main/media/promo/banner.png" alt="Outfit &amp; Body Manager: save, wear and share outfits and body types for Jason and Lucia"></a>
+</p>
+
+The menu this mod runs with, and a lot more: every clothing piece, hairstyle, tattoo and accessory in the game, body and face shaping, whole
+looks saved and put back on, and a Windows app to share them as codes. It's free, and it's where you'll wear everything we make.
+
+<p align="center">
+  <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest"><img src="https://img.shields.io/badge/Get%20Outfit%20%26%20Body%20Manager-8a5cff?style=for-the-badge" alt="Get Outfit &amp; Body Manager"></a>
+  &nbsp;
+  <a href="https://discord.gg/kd5SGZCt8M"><img src="https://img.shields.io/badge/Join%20the%20Discord-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Join the Discord"></a>
+</p>
+
+<details>
+<summary><b>How it works, and building it yourself</b></summary>
+<br>
+
+When the game starts, `ShorterSkirts.asi` reads the skirt from your own game files, moves its points in memory, and
+[ViceHook](https://github.com/0x000NULL/vicehook) hands the result to the game when it loads the skirt. Nothing on disk changes.
+
+`shape.bin` holds no model and no pictures. It says where the game keeps the skirt, which place on the skirt's moving cloth each point belongs
+to at each length, and, as two small tables, how far out the cloth and the legs are, so the hem stays off the legs.
+
+`build_linux.sh` builds the mod with MinGW and runs its tests under Wine, and `pack.sh` makes the zip. `tools/make_shape.py` makes `shape.bin`
+from a skirt that you take out of your own game with [vicerpf](https://github.com/0x000NULL/vicerpf).
+</details>
+
+## Credits
+
+[ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT). The layout of the game's models is as documented by
+[vicerpf](https://github.com/0x000NULL/vicerpf) (MIT). The rest is in [NOTICE.md](NOTICE.md). Shorter Skirts is [MIT licensed](LICENSE).
+
+<p align="center"><sub>Story mode only. Not affiliated with Rockstar Games or Take-Two Interactive.</sub></p>
