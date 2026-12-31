@@ -165,24 +165,34 @@ inline Factory factory(uint8_t* base) {
     return make;
 }
 
+inline bool isCode(const void* p) {
+    MEMORY_BASIC_INFORMATION m;
+    return p && VirtualQuery(p, &m, sizeof m) && m.State == MEM_COMMIT && !(m.Protect & PAGE_GUARD) &&
+           (m.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+}
+// Whether the game can be asked for its DirectStorage. A runner may load mods before it has filled the game's imports in: until then
+// the slot has something else in it. ViceHook and VISE try it once, at the first swap, and never again.
+inline bool ready(void* game) { return isCode(reinterpret_cast<const void*>(factory(static_cast<uint8_t*>(game)))); }
+
 // Starts it, once, with g_ours filled. "" when it's in, else what's missing. What it changes points here for good, so this file stays loaded.
 inline std::string start(void* game) {
     const Factory f = factory(static_cast<uint8_t*>(game));
-    if (!f) return "the game's DirectStorage wasn't found";
+    if (!f || !isCode(reinterpret_cast<const void*>(f))) return "the game's DirectStorage wasn't found";
     static const GUID id = {0x62959d11, 0xd45f, 0x4884, {0xa0, 0xa3, 0xf7, 0x86, 0x2e, 0xa2, 0x43, 0xae}};
     const struct { uint64_t source; uint16_t capacity; int8_t priority; const char* name; uint64_t unknown; } how{0, 16, 0, "Shorter Skirts", 0};
     void *factory = nullptr, *queue = nullptr, *was = nullptr;
     if (f(&id, &factory) < 0 || !factory) return "DirectStorage gave no factory";
-    void** const t = *static_cast<void***>(factory);
-    if (reinterpret_cast<MakeQueue>(t[10])(factory, &how, &id, &queue) < 0 || !queue) return "DirectStorage made no queue";
-    void** const q = *static_cast<void***>(queue);
+    void** t = nullptr; void** q = nullptr; void *make = nullptr, *close = nullptr, *release = nullptr;
+    if (!get(factory, t) || !get(t + 10, make) || !isCode(make)) return "DirectStorage gave no factory";
+    if (reinterpret_cast<MakeQueue>(make)(factory, &how, &id, &queue) < 0 || !queue) return "DirectStorage made no queue";
+    if (!get(queue, q) || !get(q + 8, close) || !get(q + 2, release) || !isCode(close) || !isCode(release)) return "DirectStorage made no queue";
     HMODULE self;
     if (g_inside == TLS_OUT_OF_INDEXES) g_inside = TlsAlloc();
     if (g_inside == TLS_OUT_OF_INDEXES || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&enqueue), &self)) return "Windows said no";
     std::sort(g_ours.begin(), g_ours.end(), [](const Ours& a, const Ours& b) { return a.offset < b.offset; });
     const bool in = front(q);
-    reinterpret_cast<void(__stdcall*)(void*)>(q[8])(queue);   // close
-    reinterpret_cast<ULONG(__stdcall*)(void*)>(q[2])(queue);  // release
+    reinterpret_cast<void(__stdcall*)(void*)>(close)(queue);   // close
+    reinterpret_cast<ULONG(__stdcall*)(void*)>(release)(queue);  // release
     if (!in) return "the queue's table can't be changed";
     if (get(t + 10, was) && was) g_make = reinterpret_cast<MakeQueue>(was), write(t + 10, reinterpret_cast<void*>(&makeQueue));
     if (get(t + 4, was) && was) g_open = reinterpret_cast<OpenFile>(was), write(t + 4, reinterpret_cast<void*>(&openFile));

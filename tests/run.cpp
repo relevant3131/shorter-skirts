@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
     if (how == "shape") Sleep(3000);
     const int before = fakeSwaps();
     fakeRun();
-    const bool worn = how == "shape" || how == "late" || how == "unused";
+    const bool worn = how == "shape" || how == "late" || how == "unused" || how == "answered";
     if (!worn) check(!before && !fakeSwaps(), "nothing is changed");
     if (how == "nomenu" || how == "notmenu") check(says("needs the SolaceVI menu"), "without the menu: it says what it needs");
     else if (how == "nogame") check(says("can't find your game's files") && says("open options.ini") && GetFileAttributesW((at + L"Shorter Skirts\\options.ini").c_str()) != INVALID_FILE_ATTRIBUTES, "no game files: it says what to do, and the file for it is there");
@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
         check(!before && fakeSwaps() > 0 && !says("can't"), "found late: the skirt is still handed over");
         check(fakeDump("handed.bin") == fakeSwaps(), "and written down for the comparison");
     }
-    if (worn && getenv("FAKE_VISE")) {
+    if (worn && (getenv("FAKE_VISE") || how == "answered")) {
         int pieces, given, wrong;
         fakePlayed(&pieces, &given, &wrong);
         printf("%d pieces, %d given, %d wrong\n", pieces, given, wrong);
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
         std::string s(65536, 0); s.resize(f ? fread(&s[0], 1, s.size(), f) : 0); if (f) fclose(f);
         const char* me = getenv("USERNAME");
         check(how == "nomenu" || how == "notmenu" || how == "other" || how == "empty" || (s.find("told: ") != s.npos && s.find(":\\") == s.npos && s.find("someone") == s.npos && (!me || s.find(std::string("\\") + me) == s.npos)), "log.txt is there, with no folder in it");
-        if (worn && getenv("FAKE_VISE")) check(s.find("9 of the skirt answered with ours") != s.npos && s.find("the game is using ours now") != s.npos, "and it says what the game asked for");
+        if (worn && (getenv("FAKE_VISE") || how == "answered")) check(s.find("9 of the skirt answered with ours") != s.npos && s.find("the game is using ours now") != s.npos, "and it says what the game asked for");
         printf("--- log.txt\n%s---\n", s.c_str());
     }
     const std::string news = env("T_NEWS");

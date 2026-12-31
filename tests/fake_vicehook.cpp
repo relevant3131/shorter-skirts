@@ -2,6 +2,7 @@
 // like VISE's, which doesn't know the game's folder, or the name of any file but the texture stores (.ttpf), and has the game only after
 // FAKE_ATTACH ms: a swap it's given before is taken, and never used. There is a game too then, that reads the skirt through the console's
 // DirectStorage. FAKE_OVER: someone else puts its own function over the queue's each time the game makes one. FAKE_NODS: no DirectStorage.
+// FAKE_LATE: for so many ms the game's imports aren't filled in yet; a swap it's given then is refused, and every one after it.
 // FAKE_UNREAD: the game never uses a swap. FAKE_WORN: Lucia has the skirt on from 10 s, takes it off at 40 s, and has it on again from 50 s.
 #include <windows.h>
 
@@ -29,7 +30,7 @@ X void scriptUnregister(HMODULE) { g_main = nullptr; }
 static void play();
 static bool g_played;
 static const bool g_vise = getenv("FAKE_VISE") != nullptr;
-X void scriptWait(DWORD ms) { Sleep(ms < 1000 ? ms : 25); if ((g_waited += ms) > 90000) throw Stop{}; if (g_vise && !g_played && g_waited > 15000) play(); }
+X void scriptWait(DWORD ms) { Sleep(ms < 1000 ? ms : 25); if ((g_waited += ms) > 90000) throw Stop{}; if ((g_vise || getenv("FAKE_PLAY")) && !g_played && g_waited > 15000) play(); }
 X void showNotification(const char* s) { g_said += s, g_said += "\n"; }
 X void logLine(const char* s) { g_log += s, g_log += "\n"; }
 // The game and its runner.
@@ -56,12 +57,18 @@ static void makeGame() {
     strcpy(reinterpret_cast<char*>(g_image + 0x3000), "XCRDAPI.dll"), strcpy(reinterpret_cast<char*>(g_image + 0x3102), "DStorageGetFactory");
 }
 static const DWORD g_start = GetTickCount();
-static bool attached() { static const bool made = (makeGame(), true); return made && GetTickCount() - g_start >= DWORD(getenv("FAKE_ATTACH") ? atoi(getenv("FAKE_ATTACH")) : 0); }
+static bool filled() {
+    const DWORD late = getenv("FAKE_LATE") ? DWORD(atoi(getenv("FAKE_LATE"))) : 0;
+    void** const slot = reinterpret_cast<void**>(g_image + 0x2100);
+    if (*slot || late) *slot = GetTickCount() - g_start >= late ? (void*)rFactory : (void*)0x3100;
+    return GetTickCount() - g_start >= late;
+}
+static bool attached() { static const bool made = (makeGame(), true); filled(); return made && GetTickCount() - g_start >= DWORD(getenv("FAKE_ATTACH") ? atoi(getenv("FAKE_ATTACH")) : 0); }
 static std::map<int, int> g_reads;
 static Enqueue g_next, g_overNext;
 static bool g_hooked;
 static void vEnqueue(void* q, const Request* r) {
-    for (const auto& [id, s] : g_swaps) if (!(r->options >> 22 & 1) && s.store.empty() && s.offset == r->offset && s.stored == r->sourceSize && s.size == r->destinationSize) {
+    for (const auto& [id, s] : g_swaps) if (!(r->options >> 22 & 1) && (s.store.empty() || !g_vise) && s.offset == r->offset && s.stored == r->sourceSize && s.size == r->destinationSize) {
         Request c = *r; c.options = 1ull << 22, c.source = s.bytes.data(), c.offset = 0, c.sourceSize = s.size;
         return ++g_reads[id], g_next(q, &c);
     }
@@ -103,11 +110,13 @@ X int pedWorn(Ped p, uint32_t* out, int) {
 }
 X void fakePlayed(int* pieces, int* given, int* wrong) { *pieces = int(g_pieces.size()), *given = g_given, *wrong = g_wrong; }
 static int g_tries = 0;
+static bool g_never;
 X int textureSwapAdd(const char* store, uint64_t offset, uint32_t stored, uint32_t size, const void* b) {
     const auto* p = static_cast<const unsigned char*>(b);
     if (g_pieces.empty() || g_pieces.back().offset != offset) g_pieces.push_back({offset, stored, size, std::vector<unsigned char>(p, p + size)});
-    if (g_failAt && ++g_tries == g_failAt) return 0;
-    if (g_vise && attached() && !g_hooked && !getenv("FAKE_NODS")) {
+    if (getenv("FAKE_LATE") && (g_never |= !filled())) return 0;
+    if (g_failAt < 0 || (g_failAt && ++g_tries == g_failAt)) return 0;  // -1: every one
+    if ((g_vise || getenv("FAKE_PLAY")) && attached() && !g_hooked && !getenv("FAKE_NODS")) {
         g_hooked = true, g_next = reinterpret_cast<Enqueue>(g_queueTable[3]), g_queueTable[3] = (void*)vEnqueue;
         if (getenv("FAKE_OVER")) g_factoryTable[10] = (void*)oQueue, g_overNext = g_next;  // it was there first, and leaves VISE's out
     }
@@ -117,7 +126,7 @@ X int textureSwapAdd(const char* store, uint64_t offset, uint32_t stored, uint32
 X BOOL textureSwapRemove(int id) { return g_swaps.erase(id) != 0; }
 X int textureSwapReads(int id) {  // on ViceHook: as if the game had just read the skirt from packs.rpf
     if (!g_swaps.count(id)) return -1;
-    return g_vise ? g_reads[id] : g_swaps[id].store == "packs.rpf" && !getenv("FAKE_UNREAD");
+    return g_vise || getenv("FAKE_PLAY") ? g_reads[id] : g_swaps[id].store == "packs.rpf" && !getenv("FAKE_UNREAD");
 }
 X int rpfModInfo(char* out, int cap) {
     if (g_vise) return snprintf(out, cap, "vicerpf backend unavailable");

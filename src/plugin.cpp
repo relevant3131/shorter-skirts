@@ -54,6 +54,7 @@ std::atomic<int> g_ready{0};       // 0: not yet, 1: on, 2: no menu, 3: SolaceVI
 std::atomic<bool> g_script{false}; // the game's scripts run
 bool g_vise;                       // this ViceHook is VISE's own
 bool g_viseIn;                     // VISE is in the game, with any ViceHook
+bool g_answer;                     // reads.h answers too: with VISE, and where ViceHook takes no swap
 std::string g_watch = "not needed";  // reads.h
 enum { kFine, kMissing, kClosed, kOther } g_game = kFine;  // the game's files: used, not found, found but not opened, another version
 DWORD g_error;
@@ -140,14 +141,14 @@ void takeOut(Skirt& s) {
 // VISE's ViceHook only knows the names of texture stores (.ttpf): a swap that names packs.rpf is taken there, and never used. One
 // that names no file goes by the place and both sizes alone, which no other piece shares.
 bool hand(Skirt& s, uint64_t offset, uint32_t stored, uint32_t size, const uint8_t* bytes) {
-    if (g_viseIn) s.kept.push_back(std::make_unique<Bytes>(bytes, bytes + size)), s.ours.push_back({offset, stored, size, s.kept.back()->data()});
+    if (g_answer) s.kept.push_back(std::make_unique<Bytes>(bytes, bytes + size)), s.ours.push_back({offset, stored, size, s.kept.back()->data()});
     uint32_t before = 0;
     for (uint32_t to : {1u, 16u, 256u, 512u}) {
         const uint32_t n = (stored + to - 1) / to * to;
         if (n == before) continue;
         before = n;
         const int id = textureSwapAdd(g_vise ? nullptr : "packs.rpf", offset, n, size, bytes);
-        if (!id && !g_viseIn) return false;
+        if (!id && !g_answer) return false;
         if (!id) { s.refused = true; continue; }
         s.swaps.push_back(id);
     }
@@ -169,6 +170,7 @@ FILE* openFile(const std::wstring& path, DWORD& error) {  // to read, whatever o
     return _fdopen(fd, "rb");
 }
 
+const char* const kNotTaken = "ViceHook didn't take its shape";
 // shape.bin, as tools/make_shape.py writes it: every level of the skirt or none, at the length nearest to the one asked for.
 // f: the game's packs.rpf; without it only the numbers are checked.
 std::string putShape(Skirt& s, FILE* f) {
@@ -212,7 +214,7 @@ std::string putShape(Skirt& s, FILE* f) {
         else if (!shape::make(f, chunks, was, streams, fit, ties, out)) wrong = "this version of the game has another skirt than the one it knows (" + name + ")";
         size_t at = 0;
         for (size_t i = 0; i < chunks.size() && wrong.empty(); at += chunks[i++].size)
-            if (!hand(s, chunks[i].offset, chunks[i].stored, chunks[i].size, &out[at])) wrong = std::string(g_vise ? "VISE" : "ViceHook") + " didn't take its shape";
+            if (!hand(s, chunks[i].offset, chunks[i].stored, chunks[i].size, &out[at])) wrong = kNotTaken;
     }
     if (!wrong.empty()) takeOut(s);
     return wrong;
@@ -272,6 +274,9 @@ void handOver() {
         for (Skirt& s : g_skirts) {
             if (s.shape.empty() || (s.length <= 0 && s.hug <= 0)) continue;
             s.wrong = putShape(s, f);
+            // ViceHook tries to get at the game's reads once, and one that was asked too early takes nothing after that.
+            if (!g_answer && s.wrong == kNotTaken && GetPrivateProfileIntW(L"textures", L"storage_hook", 1, (mods() + L"ViceHook.ini").c_str()))
+                g_answer = true, s.wrong = putShape(s, f);
             in |= s.wrong.empty();
             if (!s.wrong.empty()) t->why = s.wrong;
         }
@@ -287,6 +292,7 @@ void handOver() {
         rpfModInfo(info, sizeof info);
         g_vise = strstr(info, "vicerpf backend unavailable") != nullptr;  // what VISE's answers, and only that
         g_viseIn = g_vise || GetModuleHandleW(L"vise_core.dll");
+        g_answer = g_viseIn;
         if (const char* a = strstr(info, "game folder: ")) {
             a += 13;
             const char* b = strchr(a, '\n');
@@ -297,8 +303,11 @@ void handOver() {
             else find::add(places, w, "ViceHook's folder");
         } else g_looked.push_back(g_vise ? "VISE doesn't say where the game is" : "ViceHook doesn't say where the game is");
         find::add(places, find::programFolder(), "the program's folder");
-        // A runner may load us before VISE has the game. What VISE's ViceHook is given then, it takes and never uses.
-        for (int i = 0; g_viseIn && i < 6000 && !getGameBase() && !g_script; ++i) Sleep(20);
+        // A runner may load us before VISE or ViceHook has the game, or before the game can read files. What's handed over then is
+        // refused, or taken and never used, and for good.
+        g_stage = "waiting for the game";
+        for (int i = 0, late = 0; i < 45000 && late < 500 && !reads::ready(getGameBase()); ++i, late += g_script) Sleep(20);
+        g_stage = "the first places";
         g_gameAt = seconds();
         for (const find::Place& p : places) if (tryIt(p)) return true;
         ULONGLONG since = 0, start = GetTickCount64();
@@ -319,14 +328,14 @@ void handOver() {
         }
     };
     const bool found = search();
-    if (found && g_viseIn) {
+    if (found && g_answer) {
         for (const Skirt& s : g_skirts) reads::g_ours.insert(reads::g_ours.end(), s.ours.begin(), s.ours.end());
         g_handedAt = seconds();
         std::string why = reads::start(getGameBase());
-        for (int i = 0; i < 20 && !why.empty() && why != "Windows said no"; ++i) Sleep(250), why = reads::start(getGameBase());
+        for (int i = 0, late = 0; i < 3600 && late < 40 && !why.empty() && why != "Windows said no"; ++i, late += g_script) Sleep(250), why = reads::start(getGameBase());
         g_watchAt = seconds();
         g_watch = why.empty() ? "on" : "off, " + why;
-        for (Skirt& s : g_skirts) if (!why.empty() && s.refused) s.wrong = "VISE didn't take its shape", takeOut(s);
+        for (Skirt& s : g_skirts) if (!why.empty() && s.refused) s.wrong = std::string(g_vise ? "VISE" : "ViceHook") + " didn't take its shape", takeOut(s);
     }
     if (!found) {
         g_game = kMissing;
@@ -466,7 +475,7 @@ std::string logText() {
         line(k.name + ": " + number(k.length) + " cm shorter, hug " + number(k.hug) + (k.wrong.empty() ? "" : ", off: " + k.wrong));
         line("  handed to ViceHook: " + std::to_string(k.swaps.size()) + " swaps" + (k.refused ? ", some refused" : "") + ", " + std::to_string(alive) + " still there, used " + std::to_string(k.reads) + " times");
     }
-    if (g_viseIn) line("VISE had the game at " + g_gameAt + " s, the skirt handed over at " + g_handedAt + " s, reads watched from " + g_watchAt + " s, the scripts ran from " + g_scriptAt + " s");
+    if (g_answer) line("the game was ready at " + g_gameAt + " s, the skirt handed over at " + g_handedAt + " s, reads watched from " + g_watchAt + " s, the scripts ran from " + g_scriptAt + " s");
     line(std::string("the skirt is worn: ") + (g_worn < 0 ? "can't tell" : g_worn ? "yes" : "no"));
     line("\r\nwatching the game's reads: " + g_watch);
     if (g_watch == "on") {
@@ -530,7 +539,7 @@ void scriptMain() {
     if (g_game == kClosed)
         tell(NAME " found your game's files but can't open them (error " + std::to_string(g_error) + "). Close other programs that use them, like mod tools, and restart the game. Help: " DISCORD);
     for (const std::string& l : g_looked) say(l);
-    if (g_viseIn) say("watching the game's reads: " + g_watch);
+    if (g_answer) say("watching the game's reads: " + g_watch);
     for (const std::string& n : g_newer) {
         say(n + ": this design needs a newer version");
         tell(n + " needs a newer " NAME ". Get it on " DISCORD);

@@ -62,7 +62,10 @@ if [ $# -gt 0 ]; then
         printf "$ini" $size > "build/test/$n/Shorter Skirts/Pleated Mini/settings.ini"
         go "$n" shape FAKE_GAME="Z:$game"
     done
-    skirt refused; go refused refused FAKE_GAME="Z:$game" FAKE_FAIL=9
+    skirt refused; go refused refused FAKE_GAME="Z:$game" FAKE_FAIL=-1 FAKE_NODS=1
+    skirt "all refused"; go "all refused" answered FAKE_GAME="Z:$game" FAKE_FAIL=-1 FAKE_PLAY=1  # ViceHook without VISE: we answer for it here too
+    skirt "storage off"; printf '[textures]\nstorage_hook=0\n' > "build/test/storage off/ViceHook.ini"; go "storage off" refused FAKE_GAME="Z:$game" FAKE_FAIL=9  # not where the player has switched that off
+    skirt "at other env"; go "at other env" shape SOMEVI_GAME_DIR="Z:$far\\"
     # The game somewhere else, with ViceHook not knowing where: all of these hand over the same as "shape 3.5 100".
     skirt "at program"; cp "$game/packs.rpf" "build/test/at program/"; go "at program" shape
     skirt "at open"; go "at open" shape T_OPEN="Z:$far/packs.rpf"
@@ -76,6 +79,8 @@ if [ $# -gt 0 ]; then
     vise() { skirt "vise $1"; n=$1; c=$2; shift 2; go "vise $n" $c FAKE_VISE=1 T_OPEN="Z:$far/packs.rpf" "$@"; }
     vise open shape
     vise early shape FAKE_ATTACH=2500
+    vise "not ready" late T_AFTER=0 FAKE_LATE=5000  # VISE has the game, and the game can't read files yet, as with Tequila
+    skirt "not ready"; go "not ready" late FAKE_GAME="Z:$game" T_AFTER=0 FAKE_LATE=5000  # the same without VISE
     vise over shape FAKE_ATTACH=1000 FAKE_OVER=1
     vise late late T_AFTER=6000
     vise "one refused" shape FAKE_FAIL=9  # we answer for it ourselves
@@ -104,7 +109,7 @@ for p in $pids; do wait $p || r=1; done
 cat build/test/*/out.txt
 for f in build/test/*/out.txt; do grep -q "^all passed" "$f" || { echo "FAIL  $f didn't get to its end, or failed"; r=1; }; done
 if [ $# -gt 0 ]; then
-    for f in build/test/at*/handed.bin build/test/late*/handed.bin "build/test/vise open/handed.bin" "build/test/vise early/handed.bin" "build/test/vise over/handed.bin" "build/test/vise late/handed.bin" "build/test/vise settings/handed.bin"; do cmp "$f" "build/test/shape 3.5 100/handed.bin" && echo "ok    the same skirt: $f" || r=1; done
+    for f in build/test/at*/handed.bin build/test/late*/handed.bin "build/test/not ready/handed.bin" "build/test/vise not ready/handed.bin" "build/test/vise open/handed.bin" "build/test/vise early/handed.bin" "build/test/vise over/handed.bin" "build/test/vise late/handed.bin" "build/test/vise settings/handed.bin"; do cmp "$f" "build/test/shape 3.5 100/handed.bin" && echo "ok    the same skirt: $f" || r=1; done
 fi
 if grep -q '"/off"' build/asked.txt || [ "$(wc -l < build/asked.txt)" != 13 ]; then echo "FAIL  the update check asked when it shouldn't, or not once each"; r=1; else echo "ok    the update check asks once, and not when it's off"; fi
 exit $r

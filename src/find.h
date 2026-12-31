@@ -89,6 +89,11 @@ inline std::wstring launcherFolder(const wchar_t* launcher) {
 inline void addNamed(std::vector<Place>& to) {
     static const struct { const wchar_t* name; const char* how; } vars[] = {{L"VICEHOOK_GAME_DIR", "VICEHOOK_GAME_DIR"}, {L"VISE_GAME_DIR", "VISE_GAME_DIR"}, {L"LARP_GAME_DIR", "LARP_GAME_DIR"}, {L"VICTORY_GAME_DIR", "VICTORY_GAME_DIR"}};
     for (const auto& v : vars) add(to, env(v.name), v.how, 4);
+    if (wchar_t* const all = GetEnvironmentStringsW()) {  // other launchers' own, by the way those are named
+        for (const wchar_t* e = all; *e; e += wcslen(e) + 1)
+            if (const wchar_t* is = wcschr(e + 1, L'='); is && is - e > 9 && !_wcsnicmp(is - 9, L"_GAME_DIR", 9)) add(to, is + 1, "a launcher's GAME_DIR", 4);
+        FreeEnvironmentStringsW(all);
+    }
     for (const wchar_t* launcher : {L"app.skuza.vodka", L"app.tequila.launcher"})
         if (const std::wstring d = launcherFolder(launcher); !d.empty()) add(to, d + L"\\game", "the launcher's settings"), add(to, d, "the launcher's settings", 4);
     std::wstring word; bool quoted = false, first = true;
