@@ -169,7 +169,7 @@ game, open <code>Shorter Skirts\options.ini</code> with Notepad and write that f
 <summary><b>Does it work with VISE?</b></summary>
 <br>
 
-It's built to since 1.0.2. If the skirt stays the same there, send us <code>Shorter Skirts\log.txt</code> on <a href="https://discord.gg/kd5SGZCt8M">Discord</a>.
+Since 1.0.2 it's made to, on launchers that come with VISE too. We haven't tried every one of them. If the skirt stays the same there, send us <code>Shorter Skirts\log.txt</code> on <a href="https://discord.gg/kd5SGZCt8M">Discord</a>.
 </details>
 
 <details>
