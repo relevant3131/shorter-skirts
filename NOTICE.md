@@ -38,3 +38,9 @@ code is included.
 
 The small unpacker in `src/shape.h` is modelled on puff.c by Mark Adler, from [zlib](https://github.com/madler/zlib)'s contrib folder. It
 is an altered, much shorter version, and not the original software.
+
+## SolaceVI
+
+`sdk/solacevi_addon.h` is what puts this mod's page in the menu. It comes from
+[SolaceVI](https://github.com/relevant3131/outfit-body-manager), Copyright (c) 2026 relevant3131 (SolaceVI), and is under SolaceVI's own
+license, not under this mod's MIT License.

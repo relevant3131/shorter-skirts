@@ -30,7 +30,14 @@ X void scriptUnregister(HMODULE) { g_main = nullptr; }
 static void play();
 static bool g_played;
 static const bool g_vise = getenv("FAKE_VISE") != nullptr;
-X void scriptWait(DWORD ms) { Sleep(ms < 1000 ? ms : 25); if ((g_waited += ms) > 90000) throw Stop{}; if ((g_vise || getenv("FAKE_PLAY")) && !g_played && g_waited > 15000) play(); }
+static void (*g_each)();  // what the test does at every wait
+static bool g_over;
+X void scriptWait(DWORD ms) {
+    Sleep(!ms ? 2 : ms < 1000 ? ms : 25);
+    if ((g_waited += ms ? ms : 2) > 90000 || g_over) throw Stop{};
+    if ((g_vise || getenv("FAKE_PLAY")) && !g_played && !g_each && g_waited > 15000) play();
+    if (g_each) g_each();
+}
 X void showNotification(const char* s) { g_said += s, g_said += "\n"; }
 X void logLine(const char* s) { g_log += s, g_log += "\n"; }
 // The game and its runner.
@@ -104,7 +111,10 @@ X uint32_t getGameVersion() { return 0x6AF783D4; }
 X void nativeInit(uint64_t) {}
 X uint64_t* nativeCall() { static uint64_t r[16] = {1, 2}; return r; }
 struct Ped { uint64_t a, b; };
+static int g_wears = -1;  // the test says: 1 the skirt, 0 not
+static std::map<int, int> g_streamed;  // and when the game reads it
 X int pedWorn(Ped p, uint32_t* out, int) {
+    if (g_wears >= 0) return out[0] = g_wears ? 0x51D612F9 : 7, 1;
     if (p.a != 1 || p.b != 2 || !getenv("FAKE_WORN")) return -1;
     return out[0] = (g_waited > 10000 && g_waited < 40000) || g_waited > 50000 ? 0x51D612F9 : 7, 1;
 }
@@ -126,6 +136,7 @@ X int textureSwapAdd(const char* store, uint64_t offset, uint32_t stored, uint32
 X BOOL textureSwapRemove(int id) { return g_swaps.erase(id) != 0; }
 X int textureSwapReads(int id) {  // on ViceHook: as if the game had just read the skirt from packs.rpf
     if (!g_swaps.count(id)) return -1;
+    if (g_each && !g_vise) return g_streamed[id];
     return g_vise || getenv("FAKE_PLAY") ? g_reads[id] : g_swaps[id].store == "packs.rpf" && !getenv("FAKE_UNREAD");
 }
 X int rpfModInfo(char* out, int cap) {
@@ -135,6 +146,10 @@ X int rpfModInfo(char* out, int cap) {
 
 // for the test
 X void fakeRun() { g_said.clear(), g_log.clear(), g_waited = 0; try { g_main(); } catch (const Stop&) {} }
+X void fakeEach(void (*f)()) { g_each = f; }
+X void fakeOver() { g_over = true; }
+X void fakeWear(int on) { g_wears = on; }
+X void fakeStream() { if (!g_vise) { for (const auto& s : g_swaps) ++g_streamed[s.first]; return; } g_pieces.clear(), g_given = g_wrong = 0; for (const auto& [id, s] : g_swaps) if (g_pieces.empty() || g_pieces.back().offset != s.offset) g_pieces.push_back({s.offset, s.stored, s.size, s.bytes}); play(); }
 X const char* fakeSaid() { return g_said.c_str(); }
 X const char* fakeLog() { return g_log.c_str(); }
 X int fakeSwaps() { return int(g_swaps.size()); }

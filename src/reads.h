@@ -24,11 +24,11 @@ constexpr uint64_t kPages = 1ull << 21, kMemory = 1ull << 22;
 using Enqueue = void(__stdcall*)(void*, const Request*);
 using OpenFile = HRESULT(__stdcall*)(void*, const wchar_t*, const GUID*, void**);
 using MakeQueue = HRESULT(__stdcall*)(void*, const void*, const GUID*, void**);
-struct Ours { uint64_t offset; uint32_t stored, size; const uint8_t* bytes; };  // bytes stay where they are
+struct Ours { uint64_t offset; uint32_t stored, size; const uint8_t* bytes; std::atomic<int>* hits; };  // bytes and hits stay where they are, a minute longer than they're in g_ours
 
 struct Table { void** slot; std::atomic<Enqueue> next; Enqueue first; };  // of a kind of queue; first: who was there when we came
 struct Line { uint64_t offset, options; uint32_t stored, size; int what; };    // what: 0 not ours, 1 answered here
-inline std::vector<Ours> g_ours;  // by offset; filled before the start, then only read
+inline std::atomic<const std::vector<Ours>*> g_ours{nullptr};  // by offset; never changed, only another one put in its place
 inline Table g_tables[8];
 inline std::atomic<int> g_count{0};  // of tables
 inline std::atomic<OpenFile> g_open{nullptr};
@@ -79,8 +79,11 @@ inline void __stdcall enqueue(void* queue, const Request* r) {
         ++g_seen;
         const bool packs = isPacks(r->source);
         if (packs) ++g_ofPacks;
-        auto it = std::upper_bound(g_ours.begin(), g_ours.end(), r->offset, [](uint64_t at, const Ours& o) { return at < o.offset; });
-        const Ours* o = it != g_ours.begin() && (it - 1)->offset == r->offset ? &*(it - 1) : nullptr;
+        static const std::vector<Ours> none;
+        const std::vector<Ours>* const given = g_ours;
+        const std::vector<Ours>& ours = given ? *given : none;
+        auto it = std::upper_bound(ours.begin(), ours.end(), r->offset, [](uint64_t at, const Ours& o) { return at < o.offset; });
+        const Ours* o = it != ours.begin() && (it - 1)->offset == r->offset ? &*(it - 1) : nullptr;
         bool fits = false;  // the offset could be another file's: both sizes have to be ours too, the stored one alone or filled up
         if (o) for (uint32_t to : {1u, 16u, 256u, 512u, 4096u}) fits |= r->destinationSize == o->size && r->sourceSize == (o->stored + to - 1) / to * to;
         if (fits) {
@@ -89,8 +92,8 @@ inline void __stdcall enqueue(void* queue, const Request* r) {
             c.options = r->options & kPages ? (r->options & ~0x1FFull) | kMemory : kMemory;
             c.source = o->bytes, c.offset = 0, c.sourceSize = o->size, c.intermediateSize = 0;
             out = &c;
-            ++g_answered, note(*r, 1);
-        } else if (packs && (o || (it != g_ours.end() && it->offset < r->offset + r->sourceSize))) ++g_other, note(*r, 0);  // the skirt, asked for in another way
+            ++g_answered, ++*o->hits, note(*r, 1);
+        } else if (packs && (o || (it != ours.end() && it->offset < r->offset + r->sourceSize))) ++g_other, note(*r, 0);  // the skirt, asked for in another way
     }
     TlsSetValue(g_inside, reinterpret_cast<void*>(1));
     t->next.load()(queue, out);  // it copies the request before it's back
@@ -174,7 +177,16 @@ inline bool isCode(const void* p) {
 // the slot has something else in it. ViceHook and VISE try it once, at the first swap, and never again.
 inline bool ready(void* game) { return isCode(reinterpret_cast<const void*>(factory(static_cast<uint8_t*>(game)))); }
 
-// Starts it, once, with g_ours filled. "" when it's in, else what's missing. What it changes points here for good, so this file stays loaded.
+// What it answers with from now on. From one thread at a time.
+inline void answer(std::vector<Ours> with) {
+    static std::vector<std::pair<ULONGLONG, const std::vector<Ours>*>> old;  // the game may be reading by one yet
+    std::sort(with.begin(), with.end(), [](const Ours& a, const Ours& b) { return a.offset < b.offset; });
+    const ULONGLONG now = GetTickCount64();
+    while (!old.empty() && now - old.front().first > 60000) delete old.front().second, old.erase(old.begin());
+    if (const auto* was = g_ours.exchange(new std::vector<Ours>(std::move(with)))) old.emplace_back(now, was);
+}
+
+// Starts it, once, after the first answer(). "" when it's in, else what's missing. What it changes points here for good, so this file stays loaded.
 inline std::string start(void* game) {
     const Factory f = factory(static_cast<uint8_t*>(game));
     if (!f || !isCode(reinterpret_cast<const void*>(f))) return "the game's DirectStorage wasn't found";
@@ -189,7 +201,6 @@ inline std::string start(void* game) {
     HMODULE self;
     if (g_inside == TLS_OUT_OF_INDEXES) g_inside = TlsAlloc();
     if (g_inside == TLS_OUT_OF_INDEXES || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&enqueue), &self)) return "Windows said no";
-    std::sort(g_ours.begin(), g_ours.end(), [](const Ours& a, const Ours& b) { return a.offset < b.offset; });
     const bool in = front(q);
     reinterpret_cast<void(__stdcall*)(void*)>(close)(queue);   // close
     reinterpret_cast<ULONG(__stdcall*)(void*)>(release)(queue);  // release

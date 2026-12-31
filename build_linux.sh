@@ -19,6 +19,7 @@ wait $a; wait $b; wait $c; wait $e
 menu() { echo "extern \"C\" __declspec(dllexport) int $2_CopyRuns() { return 1; } ${3-}" | $CXX $F -shared -x c++ - -o "build/$1.asi"; }
 menu SolaceVI SVI; menu OutfitBodyManager OBM; menu "SolaceVI Extras" SVX
 menu Later LTR 'extern "C" __declspec(dllexport) int LTR_HookChainSelfTest(char*, int) { return 0; }'
+$CXX $F -shared -Isdk tests/fake_menu.cpp -o build/Addons.asi
 $CXX $F tests/run.cpp build/libfake.a -o build/run.exe
 build/shape
 PWD0=$PWD
@@ -57,10 +58,16 @@ if [ $# -gt 0 ]; then
     skirt() { case_ "$1"; cp "$game/shape.bin" "build/test/$1/Shorter Skirts/Pleated Mini/"; }
     options() { printf "$2" > "build/test/$1/Shorter Skirts/options.ini"; }
     game=$1; far="$PWD/build/far/Users/someone/My Games/GTA VI"; mkdir -p "$far/bin/x64" build/other; cp "$game/packs.rpf" "$far/"; head -c 700000 /dev/zero > build/other/packs.rpf
-    for size in "3.5 100" "0 100" "10 130" "5 0" "3,5 100"; do
+    for size in "3.5 100" "5 100" "0 100" "10 130" "5 0" "3,5 100"; do
         n="shape $size"; skirt "$n"
         printf "$ini" $size > "build/test/$n/Shorter Skirts/Pleated Mini/settings.ini"
         go "$n" shape FAKE_GAME="Z:$game"
+    done
+    # The page in the menu: a menu with add-ons.
+    for n in "addon" "addon vise" "addon off" "addon app" "addon gone"; do
+        c=$(echo $n | tr ' ' -); skirt "$n"; [ "$n" = "addon gone" ] || cp build/Addons.asi "build/test/$n/SolaceVI.asi"
+        case $n in *off|*gone) options "$n" "[updates]\ncheck = 0\n[menu]\noff=1\n";; esac
+        if [ "$n" = "addon vise" ]; then go "$n" $c FAKE_VISE=1 T_OPEN="Z:$far/packs.rpf" FAKE_ATTACH=2500; else go "$n" $c FAKE_GAME="Z:$game"; fi
     done
     skirt refused; go refused refused FAKE_GAME="Z:$game" FAKE_FAIL=-1 FAKE_NODS=1
     skirt "all refused"; go "all refused" answered FAKE_GAME="Z:$game" FAKE_FAIL=-1 FAKE_PLAY=1  # ViceHook without VISE: we answer for it here too
@@ -98,18 +105,24 @@ if [ $# -gt 0 ]; then
 fi
 # The update check, on a server of our own.
 python3 tests/server.py 48217 "$PWD/build/asked.txt" & server=$!; trap 'kill $server; done_' EXIT; sleep 1
-for t in v1.0.3 1.1 v2.0.0.1 v1.0.2 v1.0.1 v1.0 release v garbage missing slow off v1.0.3-beta v1.10.0; do
+for t in v1.1.1 1.2 v2.0.0.1 v1.1.0 v1.0.2 v1.0 release v garbage missing slow off v1.1.1-beta v1.10.0; do
     n="news $t"; case_ "$n"; cp build/asks-tests.asi "build/test/$n/ShorterSkirts.asi"
     mkdir "build/test/$n/game"; head -c 4096 /dev/zero > "build/test/$n/game/packs.rpf"
     [ $t = off ] || rm "build/test/$n/Shorter Skirts/options.ini"
-    want=; case $t in v1.0.3) want="Shorter Skirts 1.0.3 is out. Get it on GitHub or discord.gg";; 1.1) want="Shorter Skirts 1.1.0 is out";; v2.0.0.1) want="Shorter Skirts 2.0.0.1 is out";; v1.10.0) want="Shorter Skirts 1.10.0 is out";; esac
+    want=; case $t in v1.1.1) want="Shorter Skirts 1.1.1 is out. Get it on GitHub or discord.gg";; 1.2) want="Shorter Skirts 1.2.0 is out";; v2.0.0.1) want="Shorter Skirts 2.0.0.1 is out";; v1.10.0) want="Shorter Skirts 1.10.0 is out";; esac
     go "$n" unknown FAKE_GAME=game T_TAG=/$t T_NEWS="$want"
 done
 for p in $pids; do wait $p || r=1; done
 cat build/test/*/out.txt
 for f in build/test/*/out.txt; do grep -q "^all passed" "$f" || { echo "FAIL  $f didn't get to its end, or failed"; r=1; }; done
 if [ $# -gt 0 ]; then
-    for f in build/test/at*/handed.bin build/test/late*/handed.bin "build/test/not ready/handed.bin" "build/test/vise not ready/handed.bin" "build/test/vise open/handed.bin" "build/test/vise early/handed.bin" "build/test/vise over/handed.bin" "build/test/vise late/handed.bin" "build/test/vise settings/handed.bin"; do cmp "$f" "build/test/shape 3.5 100/handed.bin" && echo "ok    the same skirt: $f" || r=1; done
+    for f in "build/test/addon/handed.bin" "build/test/addon vise/handed.bin" "build/test/addon off/handed.bin" "build/test/addon gone/handed.bin" build/test/at*/handed.bin build/test/late*/handed.bin "build/test/not ready/handed.bin" "build/test/vise not ready/handed.bin" "build/test/vise open/handed.bin" "build/test/vise early/handed.bin" "build/test/vise over/handed.bin" "build/test/vise late/handed.bin" "build/test/vise settings/handed.bin"; do cmp "$f" "build/test/shape 3.5 100/handed.bin" && echo "ok    the same skirt: $f" || r=1; done
+fi
+if [ $# -gt 0 ]; then
+    for f in "addon/size 5 100.bin" "addon vise/size 5 100.bin" addon/last.bin "addon vise/last.bin"; do cmp "build/test/$f" "build/test/shape 5 100/handed.bin" && echo "ok    the page's size is what settings.ini would give: $f" || r=1; done
+    # and the next start of the game has the size that was saved
+    rm build/test/addon/handed.bin; go addon shape FAKE_GAME="Z:$game"; wait $! || r=1
+    cmp build/test/addon/handed.bin "build/test/shape 5 100/handed.bin" && echo "ok    the next start has the size picked on the page" || r=1
 fi
 if grep -q '"/off"' build/asked.txt || [ "$(wc -l < build/asked.txt)" != 13 ]; then echo "FAIL  the update check asked when it shouldn't, or not once each"; r=1; else echo "ok    the update check asks once, and not when it's off"; fi
 exit $r

@@ -15,6 +15,10 @@ I const char* fakeLog();
 I int fakeSwaps();
 I void fakePlayed(int*, int*, int*);
 I int fakeDump(const char*);
+I void fakeEach(void (*)());
+I void fakeOver();
+I void fakeWear(int);
+I void fakeStream();
 
 static int g_bad;
 static void check(bool ok, const char* what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what), fflush(stdout), g_bad += !ok; }
@@ -36,6 +40,8 @@ static DWORD WINAPI later(void* had) {
     return 0;
 }
 
+#include "addon.inc"
+
 int main(int argc, char** argv) {
     const std::string how = argc > 1 ? argv[1] : "";
     if (*env("T_APPDATA")) SetEnvironmentVariableA("APPDATA", env("T_APPDATA"));  // Wine sets its own
@@ -51,7 +57,8 @@ int main(int argc, char** argv) {
     const HMODULE plugin = LoadLibraryW((at + L"ShorterSkirts.asi").c_str());
     check(plugin != nullptr, "the plugin loads");
     if (how == "nomenu" || how == "notmenu") Sleep(10500);  // it waits ten seconds for the menu
-    if (how == "shape") Sleep(3000);
+    if (how == "shape" || how.compare(0, 5, "addon") == 0) Sleep(3000);
+    if (how.compare(0, 5, "addon") == 0) return addonCase(how, plugin, at);
     const int before = fakeSwaps();
     fakeRun();
     const bool worn = how == "shape" || how == "late" || how == "unused" || how == "answered";

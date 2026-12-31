@@ -1,5 +1,5 @@
-SOLACEVI: SHORTER SKIRTS 1.0.2, for GTA VI story mode
-=====================================================
+SOLACEVI: SHORTER SKIRTS 1.1.0, for GTA VI story mode
+======================================================
 
 Needs SolaceVI : Ped Creator - Create Your OWN Ped and SHARE, 2.0.0 or newer, free: https://github.com/relevant3131/outfit-body-manager/releases/latest
 Help, updates and new designs: https://discord.gg/kd5SGZCt8M
@@ -10,15 +10,21 @@ INSTALL
 3. Start the game and open the menu: hold R3 and press d-pad Left, or press F3.
 4. As Lucia, go to Clothes, choose Search All Clothing, type "pleated mini" and pick any color of the Pleated Mini Skirt.
 
-LENGTH AND HUG
-Open Shorter Skirts\Pleated Mini\settings.ini with Notepad.
+LENGTH AND HUG, IN THE MENU
+With SolaceVI 2.0.1 or newer. There's no extra key: open the menu, then Add-ons, then Shorter Skirts.
+Set Shorter By and Hug, and press Use This Size. Then take the skirt off, wait a few seconds and put it on again. If it hasn't changed,
+restart the game: your size is saved. "In the Game" on that page says which size the game really has.
+Use This Add-on, at the bottom of the page, switches the mod off and on.
+
+LENGTH AND HUG, WITH SOLACEVI 2.0.0
+Close the game. Open Shorter Skirts\Pleated Mini\settings.ini with Notepad.
   shorter   0 to 10, in centimetres, in steps of 0.5. 3.5 is ours, 0 is the game's own length.
             Up to about 5 the skirt covers everything while she stands. From about 9 it doesn't.
   hug       0 to 130, in percent. 0 is the game's own flare, 100 is ours, 130 is closest.
-Save the file and restart the game. All nine colors change together.
+Save the file and start the game. All nine colors change together.
 
 UPDATE
-Write down your two numbers, copy the new files over the old ones, and put your numbers back.
+Close the game and copy the new files over the old ones. Your size is 3.5 and 100 again after that, so set it again.
 
 A small message at the start says when a newer version is out. For that it asks GitHub which one is the newest, and nothing else.
 To turn it off, set check = 0 in Shorter Skirts\options.ini, a file the mod makes at its first start.

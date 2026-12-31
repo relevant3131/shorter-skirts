@@ -21,13 +21,14 @@
 
 <p align="center">
   A free mod for GTA VI story mode that makes Lucia's <b>Pleated Mini Skirt</b> shorter and closer at the hem.<br>
-  You choose how much, in all nine of its colors.
+  You choose how much on its own page in the SolaceVI menu, in all nine of its colors.
 </p>
 
 > [!IMPORTANT]
 > **Shorter Skirts needs [SolaceVI : Ped Creator - Create Your OWN Ped and SHARE](https://github.com/relevant3131/outfit-body-manager/releases/latest)**, our free in-game
 > menu. It's how you put the skirt on, with every other piece of clothing in the game next to it.
-> **[Get SolaceVI](https://github.com/relevant3131/outfit-body-manager/releases/latest)** first, version 2.0.0 or newer.
+> **[Get SolaceVI](https://github.com/relevant3131/outfit-body-manager/releases/latest)** first. With **2.0.1 or newer** you set the length and hug in the menu. It works on 2.0.0 too, with
+> a text file for the size.
 > Stuck on anything? **[Ask on our Discord](https://discord.gg/kd5SGZCt8M)**.
 
 <br>
@@ -39,9 +40,9 @@
     <td width="33%"><img src="media/shorter-10.jpg" alt="Lucia in the white Pleated Mini Skirt, 10 cm shorter"></td>
   </tr>
   <tr>
-    <td align="center"><b>3.5 cm shorter</b><br><code>shorter = 3.5</code></td>
-    <td align="center"><b>7 cm shorter</b><br><code>shorter = 7</code></td>
-    <td align="center"><b>10 cm shorter</b><br><code>shorter = 10</code></td>
+    <td align="center"><b>3.5 cm shorter</b></td>
+    <td align="center"><b>7 cm shorter</b></td>
+    <td align="center"><b>10 cm shorter</b></td>
   </tr>
 </table>
 
@@ -51,6 +52,7 @@
 
 - **Shorter:** 3.5 cm as it comes, and anything from 0 to 10 cm if you change it.
 - **Closer fit:** the pleats stay, and the hem flares out less.
+- **In the menu:** its own page under **Add-ons** in SolaceVI, with a slider for each and a switch to turn it off. No extra key to remember.
 - **All nine colors:** Black, Black Pinstripe, Blue Plaid, Gray Olive Plaid, Midnight Blue Pinstripe, Muted Brown Plaid, Steel Gray
   Plaid, White and Yellow Plaid. They look as they do in the game.
 - **Still the game's skirt:** no new model and no replaced files. Delete the mod and everything is as it was.
@@ -62,7 +64,7 @@ It changes this one skirt and nothing else. Want another one done next? **[Tell 
 <table>
   <tr>
     <td align="center"><h3>1</h3></td>
-    <td><b>Get the menu.</b> Download <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">SolaceVI</a></b> and run its <code>Setup.exe</code> with the game closed. It asks for your mods folder, and can put in <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> too. If you use VISE, say no to that, because VISE brings its own. Already have SolaceVI 2.0.0 or newer? Go to step 2.</td>
+    <td><b>Get the menu.</b> Download <b><a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">SolaceVI</a></b> and run its <code>Setup.exe</code> with the game closed. It asks for your mods folder, and can put in <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> too. If you use VISE, say no to that, because VISE brings its own. Already have SolaceVI 2.0.1 or newer? Go to step 2.</td>
   </tr>
   <tr>
     <td align="center"><h3>2</h3></td>
@@ -75,6 +77,10 @@ It changes this one skirt and nothing else. Want another one done next? **[Tell 
   <tr>
     <td align="center"><h3>4</h3></td>
     <td><b>Put it on.</b> Start the game as Lucia and hold <kbd>R3</kbd> and press <kbd>d-pad Left</kbd>, or press <kbd>F3</kbd>. Go to <b>Clothes</b> &gt; <b>Search All Clothing</b>, type <code>pleated mini</code> and pick a color.</td>
+  </tr>
+  <tr>
+    <td align="center"><h3>5</h3></td>
+    <td><b>Pick your size.</b> In the same menu, go to <b>Add-ons</b> &gt; <b>Shorter Skirts</b>.</td>
   </tr>
 </table>
 
@@ -96,30 +102,46 @@ When the game starts, a message says how short the skirt is set, or that it's re
 
 ## Change the length and hug
 
-1. Close the game.
-2. In your mods folder, open **`Shorter Skirts\Pleated Mini\settings.ini`** with Notepad.
-3. Change the two numbers, save the file, and start the game.
+<p align="center">
+  <img src="media/menu.png" alt="The way through the SolaceVI menu: the Add-ons tile on the front page, Shorter Skirts in the list, and its page with sliders for length and hug">
+</p>
+<p align="center"><sub>Drawn with SolaceVI 2.0.1's own menu code, outside the game.</sub></p>
+
+1. Open the menu and go to **Add-ons** > **Shorter Skirts**.
+2. Set **Shorter By** and **Hug**, and press **Use This Size**. It's saved right away.
+3. Take the skirt off, wait a few seconds and put it on again. If it still looks the same, restart the game.
+
+**In the Game** on that page tells you which size the game really has. **Back to 3.5 cm and 100%** brings back the size it came with, and
+**Use This Add-on** turns the mod off and on.
+
+<details>
+<summary><b>With SolaceVI 2.0.0, which has no Add-ons</b></summary>
+<br>
+
+Close the game, open <code>Shorter Skirts\Pleated Mini\settings.ini</code> in your mods folder with Notepad, change the two numbers, save the
+file, and start the game.
 
 ```ini
 shorter = 3.5
 hug = 100
 ```
+</details>
 
-| Setting | Goes from | What it does |
-| --- | --- | --- |
-| **`shorter`** | `0` to `10` | How many centimetres shorter than the game's own, in steps of 0.5 |
-| **`hug`** | `0` to `130` | How closely the lower part follows the body. `0` is the game's own flare, `100` is ours, `130` is closest |
+| In the menu | In `settings.ini` | Goes from | What it does |
+| --- | --- | --- | --- |
+| **Shorter By** | `shorter` | 0 to 10 | How many centimetres shorter than the game's own, in steps of 0.5 |
+| **Hug** | `hug` | 0 to 130 | How closely the lower part follows the body. 0 is the game's own flare, 100 is ours, 130 is closest |
 
 Some to start from:
 
-| Look | `shorter` | `hug` |
+| Look | Shorter By | Hug |
 | --- | --- | --- |
-| The game's own skirt | `0` | `0` |
-| Same length, less flare | `0` | `100` |
-| **Ours** | **`3.5`** | **`100`** |
-| Shorter, with the full flare | `5` | `0` |
-| Shorter still | `7` | `100` |
-| As short as it goes | `10` | `100` |
+| The game's own skirt | 0 cm | 0% |
+| Same length, less flare | 0 cm | 100% |
+| **Ours** | **3.5 cm** | **100%** |
+| Shorter, with the full flare | 5 cm | 0% |
+| Shorter still | 7 cm | 100% |
+| As short as it goes | 10 cm | 100% |
 
 > [!NOTE]
 > 10 cm is very short. Up to about 5 cm the skirt covers everything while she stands, from about 9 cm it doesn't from every side, and walking
@@ -130,7 +152,7 @@ All nine colors share one shape, so they change together. Found a setting you li
 
 ## Updating and removing
 
-- **Update:** write down your two numbers, copy the new files over the old ones, and put your numbers back.
+- **Update:** close the game and copy the new files over the old ones. Then set your size again.
 - **Remove:** delete `ShorterSkirts.asi` and the `Shorter Skirts` folder. Your saves and outfits stay as they are, and the skirt is the
   game's own again.
 
@@ -157,6 +179,20 @@ The menu isn't in the game. Put it in the same mods folder. <a href="https://git
 </details>
 
 <details>
+<summary><b>There's no Add-ons in my menu</b></summary>
+<br>
+
+That page came with SolaceVI 2.0.1. The tile is on the menu's front page once an add-on like this one is running. <a href="https://github.com/relevant3131/outfit-body-manager/releases/latest">Update the menu</a>, and check that <code>ShorterSkirts.asi</code> is in the same mods folder.
+</details>
+
+<details>
+<summary><b>I picked a new size, and she still wears the old one</b></summary>
+<br>
+
+The game keeps a skirt that it has already loaded. Take it off, wait a few seconds and put it on again. If that doesn't do it, restart the game: your size is saved.
+</details>
+
+<details>
 <summary><b>It says it can't find your game's files</b></summary>
 <br>
 
@@ -169,7 +205,7 @@ game, open <code>Shorter Skirts\options.ini</code> with Notepad and write that f
 <summary><b>Does it work with VISE?</b></summary>
 <br>
 
-Since 1.0.2 it's made to, on launchers that come with VISE too. We haven't tried every one of them. If the skirt stays the same there, send us <code>Shorter Skirts\log.txt</code> on <a href="https://discord.gg/kd5SGZCt8M">Discord</a>.
+It's made to, on launchers that come with VISE too. We haven't tried every one of them. If the skirt stays the same there, send us <code>Shorter Skirts\log.txt</code> on <a href="https://discord.gg/kd5SGZCt8M">Discord</a>.
 </details>
 
 <details>
@@ -185,7 +221,7 @@ Those are posted on <a href="https://discord.gg/kd5SGZCt8M">Discord</a> first.
 <br>
 
 It's the game's own skirt, so it follows the body and moves like before. We've tried it on Lucia at 3.5, 7 and 10 cm, standing.
-Fuller bodies, walking and sitting are less tried, and the body or legs may poke through in some poses. A lower <code>shorter</code> or <code>hug</code> helps, and a
+Fuller bodies, walking and sitting are less tried, and the body or legs may poke through in some poses. A lower <b>Shorter By</b> or <b>Hug</b> helps, and a
 screenshot on <a href="https://discord.gg/kd5SGZCt8M">Discord</a> helps us fix it.
 </details>
 

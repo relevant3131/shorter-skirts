@@ -6,15 +6,20 @@
 // options.ini in the same folder is made here at the first start: where the game is, if it can't be found, and the update check (update.h).
 // log.txt in it is written anew at every start: what a player sends when something's wrong. No folder and no name of theirs is in it.
 //
+// With a SolaceVI menu that has add-ons, both numbers are on a page of this mod's in that menu, and it's switched on and off there
+// (solacevi_addon.h, from "The page in the menu" on). With any other menu there is no page, and all else is the same.
+//
 // The skirt is read from the player's own game, its points are moved in memory, and ViceHook hands the result to the game when it loads
 // the skirt. No file of the game changes, and the colors and pictures stay the game's. Where the game is: find.h.
 #include "vicehook.h"
+#include "solacevi_addon.h"
 
 #include <psapi.h>
 #include <io.h>
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,14 +38,22 @@ using Bytes = std::vector<uint8_t>;
 
 struct Skirt {
     std::string name, wrong, asked, askedHug;  // wrong: why it keeps the game's own shape; asked: what settings.ini says
+    std::wstring folder;
+    bool broken = false;                       // no shape.bin to go by: nothing helps
     std::vector<int> swaps;                    // ViceHook's numbers for what is handed over
     float length = 0, hug = 0;                 // shorter by, in cm; how close, in percent
     Bytes shape;
     std::vector<std::unique_ptr<Bytes>> kept;  // what is handed over, where VISE is in, for reads.h
     std::vector<reads::Ours> ours;
+    std::shared_ptr<std::atomic<int>> hits = std::make_shared<std::atomic<int>>(0);  // how often reads.h has given it
     bool refused = false;                      // VISE didn't take a piece of it
     int reads = 0;
     bool used = false;                         // the game has got ours, or there is nothing to get
+    int up = 0, closer = 0;                    // the page's two sliders, in millimetres and percent
+    int nextUp = 0, nextCloser = 0;            // what was asked for last
+    bool changed = false, off = false;         // not the size the game was started with; she had it off since
+    bool stuck = false;                        // put on again, and the game still shows the one before
+    int on = 0, told = 0;                      // seconds she has had it on without the game using ours; how often the player was told
 };
 
 HMODULE g_module;
@@ -52,6 +65,8 @@ const ULONGLONG g_began = GetTickCount64();
 std::string g_gameAt, g_handedAt, g_watchAt;  // when, in seconds after this file was loaded
 std::atomic<int> g_ready{0};       // 0: not yet, 1: on, 2: no menu, 3: SolaceVI Clothing has the skirt
 std::atomic<bool> g_script{false}; // the game's scripts run
+bool g_on = true;                  // switched on in the menu
+std::wstring g_path;               // the game's packs.rpf, once it's found
 bool g_vise;                       // this ViceHook is VISE's own
 bool g_viseIn;                     // VISE is in the game, with any ViceHook
 bool g_answer;                     // reads.h answers too: with VISE, and where ViceHook takes no swap
@@ -133,15 +148,21 @@ float setting(const std::wstring& folder, const wchar_t* key, const wchar_t* usu
     return !(f > 0) ? 0 : f > most ? most : f;
 }
 
+// What was handed over is kept a minute more: the game may be copying from it.
 void takeOut(Skirt& s) {
+    struct Old { ULONGLONG at; std::vector<std::unique_ptr<Bytes>> kept; std::shared_ptr<std::atomic<int>> hits; };
+    static std::deque<Old> old;
     for (int i : s.swaps) textureSwapRemove(i);
-    s.swaps.clear(), s.ours.clear(), s.kept.clear(), s.refused = false;
+    const ULONGLONG now = GetTickCount64();
+    while (!old.empty() && now - old.front().at > 60000) old.pop_front();
+    if (!s.kept.empty()) old.push_back({now, std::move(s.kept), s.hits});
+    s.swaps.clear(), s.ours.clear(), s.kept.clear(), s.refused = false, s.reads = 0, s.hits = std::make_shared<std::atomic<int>>(0);
 }
 // One piece of the model, with our bytes in its place. The game may ask for it alone, or with what fills it up to a round size.
 // VISE's ViceHook only knows the names of texture stores (.ttpf): a swap that names packs.rpf is taken there, and never used. One
 // that names no file goes by the place and both sizes alone, which no other piece shares.
 bool hand(Skirt& s, uint64_t offset, uint32_t stored, uint32_t size, const uint8_t* bytes) {
-    if (g_answer) s.kept.push_back(std::make_unique<Bytes>(bytes, bytes + size)), s.ours.push_back({offset, stored, size, s.kept.back()->data()});
+    if (g_answer) s.kept.push_back(std::make_unique<Bytes>(bytes, bytes + size)), s.ours.push_back({offset, stored, size, s.kept.back()->data(), s.hits.get()});
     uint32_t before = 0;
     for (uint32_t to : {1u, 16u, 256u, 512u}) {
         const uint32_t n = (stored + to - 1) / to * to;
@@ -192,6 +213,8 @@ std::string putShape(Skirt& s, FILE* f) {
     if (!f) return "";
     fit.up = s.length / 100., fit.hug = s.hug / 100.;
     std::string wrong;
+    struct Ready { shape::Chunk place; Bytes bytes; };
+    std::vector<Ready> ready;
     for (uint32_t m = 0; m < models && wrong.empty(); ++m) {
         const std::string name = r.text(16);
         std::vector<shape::Chunk> chunks(r.get<uint32_t>() & 15);
@@ -214,20 +237,25 @@ std::string putShape(Skirt& s, FILE* f) {
         else if (!shape::make(f, chunks, was, streams, fit, ties, out)) wrong = "this version of the game has another skirt than the one it knows (" + name + ")";
         size_t at = 0;
         for (size_t i = 0; i < chunks.size() && wrong.empty(); at += chunks[i++].size)
-            if (!hand(s, chunks[i].offset, chunks[i].stored, chunks[i].size, &out[at])) wrong = kNotTaken;
+            ready.push_back({chunks[i], Bytes(out.begin() + long(at), out.begin() + long(at + chunks[i].size))});
     }
+    takeOut(s);  // the size before, if there was one: right before the new one goes in
+    for (size_t i = 0; i < ready.size() && wrong.empty(); ++i)
+        if (!hand(s, ready[i].place.offset, ready[i].place.stored, ready[i].place.size, ready[i].bytes.data())) wrong = kNotTaken;
     if (!wrong.empty()) takeOut(s);
     return wrong;
 }
 
 void open(const std::wstring& folder) {
     Skirt s;
-    s.name = narrow(folder.substr(folder.find_last_of(L'\\') + 1));
+    s.name = narrow(folder.substr(folder.find_last_of(L'\\') + 1)), s.folder = folder;
     if (there(folder + L"\\design.ini")) return g_newer.push_back(s.name);
     if (!there(folder + L"\\settings.ini")) return;
     s.length = setting(folder, L"shorter", L"3.5", 10, s.asked);
     s.hug = setting(folder, L"hug", L"100", 130, s.askedHug);
     s.wrong = load(folder + L"\\shape.bin", s.shape) ? putShape(s, nullptr) : "shape.bin is missing";
+    s.broken = !s.wrong.empty();
+    s.up = s.nextUp = int(std::lround(s.length * 10)), s.closer = s.nextCloser = int(std::lround(s.hug));
     g_skirts.push_back(std::move(s));
 }
 
@@ -253,7 +281,13 @@ void makeOptions() {
 // way. The game may not have the file open yet, so that is looked at again until its scripts have run for a while.
 std::atomic<bool> g_gone{false};
 std::atomic<const char*> g_stage{"not begun"};  // where the search is, for the log
+void answerReads() {  // on VISE: what the skirts are now, for reads.h
+    std::vector<reads::Ours> all;
+    for (const Skirt& s : g_skirts) all.insert(all.end(), s.ours.begin(), s.ours.end());
+    reads::answer(std::move(all));
+}
 void handOver() {
+    g_looked.clear(), g_places.clear(), g_game = kFine;
     bool any = false;
     for (const Skirt& s : g_skirts) any |= s.wrong.empty() && (s.length > 0 || s.hug > 0);
     if (!any) return;
@@ -281,7 +315,7 @@ void handOver() {
             if (!s.wrong.empty()) t->why = s.wrong;
         }
         fclose(f);
-        if (in) t->how = kFine;
+        if (in) t->how = kFine, g_path = p.path;
         return in;
     };
     const auto search = [&] {
@@ -329,7 +363,7 @@ void handOver() {
     };
     const bool found = search();
     if (found && g_answer) {
-        for (const Skirt& s : g_skirts) reads::g_ours.insert(reads::g_ours.end(), s.ours.begin(), s.ours.end());
+        answerReads();
         g_handedAt = seconds();
         std::string why = reads::start(getGameBase());
         for (int i = 0, late = 0; i < 3600 && late < 40 && !why.empty() && why != "Windows said no"; ++i, late += g_script) Sleep(250), why = reads::start(getGameBase());
@@ -351,6 +385,48 @@ void handOver() {
     g_looked.push_back("files the game has open: " + open.says());
 }
 
+// Another size, or none, while the game runs. On a thread of its own, since it reads the game's file; until g_busy is false again
+// the skirts are this thread's alone.
+std::atomic<bool> g_busy{false}, g_done{false};
+bool g_staying = false;
+void stayInFront() {  // the rest of this thread's life, where reads.h is in
+    if (g_staying || g_watch != "on") return;
+    for (g_staying = true, g_busy = false; !g_gone; Sleep(200)) reads::stay();
+}
+void change() {
+    bool any = false;
+    for (Skirt& s : g_skirts) {
+        if (s.broken) continue;
+        s.wrong.clear();
+        const bool plain = !g_on || (s.length <= 0 && s.hug <= 0);
+        if (plain) takeOut(s);
+        any |= !plain;
+    }
+    if (any && g_path.empty()) handOver();
+    else if (any) {
+        DWORD error;
+        FILE* f = openFile(g_path, error);
+        for (Skirt& s : g_skirts) {
+            if (s.broken || (s.length <= 0 && s.hug <= 0)) continue;
+            if (f) s.wrong = putShape(s, f);
+            else takeOut(s), s.wrong = "the game's packs.rpf couldn't be opened (error " + std::to_string(error) + ")";
+        }
+        if (f) fclose(f);
+    }
+    if (g_answer) answerReads();
+}
+DWORD WINAPI changer(void*) {
+    change();
+    g_done = true;
+    if (g_staying || g_watch != "on") g_busy = false;
+    else stayInFront();
+    FreeLibraryAndExitThread(g_module, 0);
+}
+
+std::wstring optionsIni();
+bool switchedOff() { return GetPrivateProfileIntW(L"menu", L"off", 0, optionsIni().c_str()) != 0; }  // the menu's switch, as it was last
+void keepSwitch(bool on) { WritePrivateProfileStringW(L"menu", L"off", on ? nullptr : L"1", optionsIni().c_str()); }
+
 // The skirts are handed over long before the game's scripts run: Lucia may be wearing one in the save, and what the game has already
 // read it doesn't read again.
 DWORD WINAPI starter(void*) {
@@ -368,10 +444,11 @@ DWORD WINAPI starter(void*) {
             FindClose(h);
             makeOptions();
         }
-        handOver();
+        g_on = !switchedOff();
+        if (g_on) handOver();
     }
     g_ready = !menu ? 2 : other ? 3 : 1;
-    for (; g_watch == "on" && !g_gone; Sleep(200)) reads::stay();
+    stayInFront();
     FreeLibraryAndExitThread(g_module, 0);
 }
 
@@ -383,11 +460,11 @@ DWORD WINAPI asker(void*) {
     g_asked = true;
     FreeLibraryAndExitThread(g_module, 0);
 }
-void startThread(LPTHREAD_START_ROUTINE run) {
+bool startThread(LPTHREAD_START_ROUTINE run) {
     HMODULE held;  // the plugin stays loaded until the thread is over
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&g_module), &held)) return;
-    if (const HANDLE h = CreateThread(nullptr, 0, run, nullptr, 0, nullptr)) CloseHandle(h);
-    else FreeLibrary(held);
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&g_module), &held)) return false;
+    if (const HANDLE h = CreateThread(nullptr, 0, run, nullptr, 0, nullptr)) return CloseHandle(h), true;
+    return FreeLibrary(held), false;
 }
 void tellNewer() {
     if (!g_asked) return;
@@ -397,9 +474,21 @@ void tellNewer() {
     showNotification((NAME " " + g_newest + " is out. Get it on GitHub or " DISCORD).c_str());
 }
 
+
+// The page in the menu. Made with new and never taken down: when the game closes, the menu may be gone before this file is.
+const SolaceAddon kMe = {0, "shorter-skirts", "Shorter Skirts", MOD_VERSION, "SolaceVI", "Lucia's Pleated Mini Skirt, as short and as close as you like.", "skirt"};
+solace::Link* const g_menu = new solace::Link(kMe);
+
 [[noreturn]] void stop(const char* log, const char* told) {
     say(log), showNotification(told);
-    for (;;) tellNewer(), scriptWait(1000);
+    for (;;) {
+        tellNewer();
+        const bool here = g_menu->tick();
+        if (g_menu->joined()) g_menu->page("main", "Shorter Skirts", {solace::Row(SOLACE_INFO, "wrong", "Not Working", told).with("warn")});
+        SolaceEvent e;
+        while (g_menu->event(&e)) {}
+        scriptWait(here ? 0 : 1000);
+    }
 }
 
 // What the wearer has on: 1 one of the nine colors, 0 none of them, -1 when this ViceHook can't tell. For the script only.
@@ -457,6 +546,7 @@ std::string logText() {
     line("runner: " + fileName(GetModuleHandleW(nullptr)) + " " + fileVersion(GetModuleHandleW(nullptr)));
     line(std::string("ViceHook: ") + (name[0] ? name : "unknown") + (g_vise ? ", VISE's own" : ""));
     if (const HMODULE m = theMenu()) line("menu: " + fileName(m) + " " + fileVersion(m));
+    line(std::string("a page in the menu: ") + (g_menu->here() ? std::string("yes, menu ") + g_menu->state().menu_version : g_menu->refused() ? "no, refused " + std::to_string(g_menu->refused()) : "no") + (g_on ? "" : ", switched off"));
     line(std::string("VISE in the game: ") + (g_viseIn ? "yes" : "no"));
     if (const auto f = hook<uint32_t (*)()>("getGameVersion")) snprintf(name, sizeof name, "game: %08X", f()), line(name);
     HMODULE all[1024]; DWORD bytes = 0;
@@ -516,6 +606,130 @@ int count(Skirt& s) {  // how often the game has got ours, from ViceHook
     return n;
 }
 
+void notify(const std::string& s) {  // about what was done on the page: in the menu's own look
+    if (!g_menu->here()) return tell(s);
+    event("told: " + s), g_menu->message(s.c_str());
+}
+
+// ---- Once a second: does the game use what it was given?
+void watchSkirts() {
+    const int was = g_worn;
+    g_worn = worn();
+    if (g_worn != was) event(g_worn < 0 ? "can't tell what she wears" : g_worn ? "she has the skirt on" : "she has no pleated mini on");
+    for (Skirt& s : g_skirts) {
+        const int n = count(s) + *s.hits;
+        if (!s.wrong.empty() || s.used) continue;
+        if (n > 0) {
+            s.used = true, s.stuck = false;
+            const std::string now = s.name + ": the game is using ours now, " + number(s.length) + " cm shorter, hug " + number(s.hug) + ".";
+            s.changed ? notify(now) : tell(now);
+            continue;
+        }
+        if (g_worn == 0) s.off = true;
+        s.on = g_worn == 1 && (!s.changed || s.off) ? s.on + 1 : 0;
+        if (s.on != 10) continue;
+        if (s.changed) {
+            if (!s.stuck) s.stuck = true, notify("The game still shows the size from before. Yours is saved: restart the game to see it.");
+        } else if (s.told < 2)
+            tell(s.told++ ? s.name + ": the game still uses its own. Please send log.txt from the Shorter Skirts folder to " DISCORD
+                          : s.name + " is on, but the game still uses its own. Take it off, wait a few seconds and put it on again.");
+    }
+}
+
+// ---- The page in the menu. Everything here is the script's; the work is change()'s.
+bool g_nextOn = true, g_dirty = false;  // what was asked for last, and not begun yet
+bool g_saved = true;
+std::string g_shows;                    // the page's words, as the menu has them
+
+std::string sizeOf(const Skirt& s) { return number(s.length) + " cm shorter, hug " + number(s.hug) + "%"; }
+void save(const Skirt& s) {
+    const std::wstring at = s.folder + L"\\settings.ini";
+    const auto put = [&](const wchar_t* key, float v) { const std::string n = number(v); return WritePrivateProfileStringW(L"skirt", key, std::wstring(n.begin(), n.end()).c_str(), at.c_str()) != 0; };
+    const bool up = put(L"shorter", float(s.up) / 10), hug = put(L"hug", float(s.closer));
+    g_saved = up && hug;
+}
+void showPage(bool again) {
+    using solace::Row;
+    std::deque<std::string> words;
+    const auto keep = [&](const std::string& t) { words.push_back(t); return words.back().c_str(); };
+    std::vector<Row> rows;
+    const bool busy = g_busy || g_done || g_dirty;
+    std::string shows;
+    for (size_t i = 0; i < g_skirts.size(); ++i) {
+        const Skirt& s = g_skirts[i];
+        const std::string n = std::to_string(i);
+        const char *is, *help;
+        const bool plain = !busy && s.length <= 0 && s.hug <= 0, fresh = s.up == s.nextUp && s.closer == s.nextCloser;
+        if (busy) is = "Getting ready...", help = "It takes a moment.";
+        else if (!s.wrong.empty()) is = "Not working", help = keep("It keeps the game's own shape: " + s.wrong + ". Help: " DISCORD);
+        else if (plain) is = "The game's own", help = "If she still has a shorter one on, take it off, wait a few seconds and put it on again. If that doesn't do it, restart the game.";
+        else if (s.used) is = keep(sizeOf(s)), help = "The game has this size.";
+        else if (!s.changed && g_worn != 1) is = "Ready", help = keep(sizeOf(s) + ". You'll see it once she puts the skirt on.");
+        else if (s.stuck) is = "Restart the game", help = "The game still shows the size from before. Yours is saved, and it's there after a restart.";
+        else is = "Put the skirt on again", help = "Take it off, wait a few seconds and put it on again. If it hasn't changed then, restart the game: your size is saved.";
+        shows += std::string(is) + "|" + help + (fresh ? "|" : "|new|");
+        const bool grey = s.broken;
+        rows.push_back(Row(SOLACE_SLIDER, keep("up" + n), "Shorter By", "0 is the game's own length. Up to about 5 cm covers everything while she stands, from about 9 it doesn't.").in(keep(s.name + " Skirt")).with("skirt").range(0, 100, 5, 1, " cm").at(s.up).grey(grey));
+        rows.push_back(Row(SOLACE_SLIDER, keep("hug" + n), "Hug", "How closely the lower part follows her body. 0% is the game's own flare, 130% is closest.").with("body").range(0, 130, 5, 0, "%").at(s.closer).grey(grey));
+        rows.push_back(Row(SOLACE_BUTTON, keep("use" + n), "Use This Size", "Saves it. Then take the skirt off, wait a few seconds and put it on again. If it hasn't changed then, restart the game.").with("check").says(fresh ? "" : "Not used yet").grey(grey));
+        rows.push_back(Row(SOLACE_BUTTON, keep("usual" + n), "Back to 3.5 cm and 100%", "The size it came with.").with("undo").grey(grey));
+        rows.push_back(Row(SOLACE_INFO, keep("now" + n), "In the Game", help).with("info").says(is));
+    }
+    rows.push_back(Row(SOLACE_INFO, "where", "How to Wear It", "As Lucia, go to Clothes > Search All Clothing, type pleated mini and pick any color. All nine have this size.").in("Good to know").with("hanger"));
+    if (!again && shows == g_shows) return;
+    if (g_menu->page("main", "Shorter Skirts", rows) >= 0) g_shows = shows;
+}
+void use(Skirt& s) {  // the sliders' size, saved and handed over
+    const bool same = s.up == s.nextUp && s.closer == s.nextCloser && s.wrong.empty();
+    save(s);
+    s.nextUp = s.up, s.nextCloser = s.closer;
+    if (!g_saved) notify("Your size couldn't be saved, so it's only for now. Is settings.ini in the Shorter Skirts folder read only?");
+    if (same) return notify(s.used ? "She has this size already: " + sizeOf(s) + "." : "That's the size you picked already. Take the skirt off, wait a few seconds and put it on again.");
+    g_dirty = true;
+}
+void changed() {  // change() is through
+    if (switchedOff() == g_on) keepSwitch(g_on);
+    for (Skirt& s : g_skirts) {
+        const bool plain = !g_on || (s.length <= 0 && s.hug <= 0);
+        s.changed = true, s.off = g_worn == 0, s.stuck = false, s.on = 0, s.used = plain;
+        say(s.name + ": now " + (!g_on ? "switched off" : !s.wrong.empty() ? "the game's own shape, " + s.wrong : sizeOf(s)) + ", " + std::to_string(s.swaps.size()) + " swaps");
+        if (!g_on || plain) notify(std::string(g_on ? "Set to the game's own skirt." : "Off.") + " Take the skirt off, wait a few seconds and put it on again. If it stays short, restart the game.");
+        else if (!s.wrong.empty()) notify(s.name + " can't be changed: " + s.wrong + ". Help: " DISCORD);
+        else notify(sizeOf(s) + (g_worn == 0 ? ". Put the skirt on to see it." : ". Take the skirt off, wait a few seconds and put it on again."));
+    }
+}
+// Every frame with a menu that has add-ons, else once a second: true while it has us.
+bool page() {
+    const bool here = g_menu->tick();
+    bool again = g_menu->joined();
+    if (again) {
+        say(std::string("on a page in the menu, ") + g_menu->state().menu_version);
+        if (g_menu->on() != (g_dirty ? g_nextOn : g_on)) g_nextOn = g_menu->on(), g_dirty = true;  // switched while this wasn't there to hear it
+    }
+    SolaceEvent e;
+    while (g_menu->event(&e)) {
+        if (e.what == SOLACE_ON || e.what == SOLACE_OFF) { g_nextOn = e.what == SOLACE_ON, g_dirty = true; continue; }
+        const std::string row = e.row;
+        for (size_t i = 0; i < g_skirts.size(); ++i) {
+            Skirt& s = g_skirts[i];
+            const std::string n = std::to_string(i);
+            if (row == "up" + n && e.what == SOLACE_CHANGED) s.up = std::max(0, std::min(100, int(e.number)));
+            else if (row == "hug" + n && e.what == SOLACE_CHANGED) s.closer = std::max(0, std::min(130, int(e.number)));
+            else if (row == "use" + n) use(s);
+            else if (row == "usual" + n) s.up = 35, s.closer = 100, again = true, use(s);
+        }
+    }
+    if (g_done && !g_busy) g_done = false, changed();
+    if (g_dirty && !g_busy && !g_done) {
+        g_dirty = false, g_on = g_nextOn;
+        for (Skirt& s : g_skirts) if (!s.broken) s.length = float(s.nextUp) / 10, s.hug = float(s.nextCloser);
+        g_busy = true;
+        if (!startThread(changer)) change(), g_busy = false, g_done = true;
+    }
+    if (here) showPage(again);
+    return here;
+}
+
 void scriptMain() {
     g_script = true, g_scriptAt = seconds();
     if (GetPrivateProfileIntW(L"updates", L"check", 1, optionsIni().c_str())) startThread(asker);
@@ -528,7 +742,8 @@ void scriptMain() {
         const std::string size = number(s.length) + " cm shorter, hug " + number(s.hug);
         say(s.name + ": " + (s.wrong.empty() ? size : "the game's own shape, " + s.wrong) + " (settings.ini says " + s.asked + " and " + s.askedHug + "), swaps " +
             (s.swaps.empty() ? "none" : std::to_string(s.swaps.front()) + " to " + std::to_string(s.swaps.back())));
-        s.used = s.wrong.empty() && ((s.length <= 0 && s.hug <= 0) || count(s) + int(reads::g_answered) > 0);  // nothing to use, or the game has it already
+        if (!g_on) { s.used = true; continue; }
+        s.used = s.wrong.empty() && ((s.length <= 0 && s.hug <= 0) || count(s) + *s.hits > 0);  // nothing to use, or the game has it already
         const std::string who = &s == &g_skirts[0] ? NAME ". " : "";
         if (s.wrong.empty()) tell(who + s.name + (s.used ? ": " + size + "." : " is ready: " + size + ". You'll see it once she puts it on."));
         else if (g_game != kMissing && g_game != kClosed) tell(who + s.name + " can't be changed: " + s.wrong + ". Help and updates: " DISCORD);
@@ -544,32 +759,22 @@ void scriptMain() {
         say(n + ": this design needs a newer version");
         tell(n + " needs a newer " NAME ". Get it on " DISCORD);
     }
-    int on = 0, asked = 0;  // seconds she has had it on without the game using ours; how often the player was told
+    int alone = 0;  // seconds without a menu that has add-ons
+    ULONGLONG next = 0;
     for (;;) {
+        const bool here = page();
+        if (here && GetTickCount64() < next) { scriptWait(0); continue; }
+        next = GetTickCount64() + 1000;
         tellNewer();
-        const int was = g_worn;
-        g_worn = worn();
-        if (g_worn != was) event(g_worn < 0 ? "can't tell what she wears" : g_worn ? "she has the skirt on" : "she has no pleated mini on");
-        for (Skirt& s : g_skirts) {
-            const int n = count(s) + int(reads::g_answered);
-            if (!s.wrong.empty() || s.used) continue;
-            if (n > 0) {
-                s.used = true;
-                tell(s.name + ": the game is using ours now, " + number(s.length) + " cm shorter, hug " + number(s.hug) + ".");
-                continue;
-            }
-            on = g_worn == 1 ? on + 1 : 0;
-            if (on == 10 && asked < 2)
-                tell(asked++ ? s.name + ": the game still uses its own. Please send log.txt from the Shorter Skirts folder to " DISCORD
-                             : s.name + " is on, but the game still uses its own. Take it off, wait a few seconds and put it on again.");
-        }
-        writeLog();
-        scriptWait(1000);
+        if (!g_busy && !g_done) watchSkirts(), writeLog();
+        alone = here ? 0 : alone + 1;
+        if (alone == 20 && !g_on) g_nextOn = g_dirty = true;  // switched off in a menu that isn't there any more: nobody could switch it on again
+        scriptWait(here ? 0 : 1000);
     }
 }
 }  // namespace
 
-BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID closing) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = module;
         DisableThreadLibraryCalls(module);
@@ -577,6 +782,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         startThread(starter);
     } else if (reason == DLL_PROCESS_DETACH) {
         g_gone = true;
+        if (!closing) g_menu->leave();  // when the game closes there may be no menu left to tell
         scriptUnregister(module);  // ViceHook takes a plugin's swaps away with it
     }
     return TRUE;
